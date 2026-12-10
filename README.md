@@ -1,0 +1,9 @@
+# Wiremit Transfers API
+
+A FastAPI service where registered customers send USD to each other from a wallet.
+
+- Fee: 3% of the amount, minimum 2.00
+- Amounts: 10.00 to 1,000.00
+- The sender pays the amount plus the fee
+
+Work in progress. Setup and usage instructions will be added as the project is built.
