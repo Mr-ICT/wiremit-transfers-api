@@ -64,7 +64,27 @@ All seeded customers use password `Demo-Pass-2026!` and start with $2,500.00.
 | `GET` | `/customers/{id}/wallet/entries` | Bearer | Wallet statement |
 | `GET` | `/customers/{id}/summary` | Bearer | Monthly summary |
 
-Full contract: [docs/api-contract.md](docs/api-contract.md). Interactive docs at `/docs`.
+Full contract: [docs/api-contract.md](docs/api-contract.md).
+
+## API documentation (Swagger)
+
+The API ships with interactive documentation powered by FastAPI's built-in OpenAPI support.
+
+| URL | Interface |
+| --- | --- |
+| `/docs` | Swagger UI — try endpoints in the browser |
+| `/redoc` | ReDoc — alternative read-only view |
+| `/openapi.json` | Raw OpenAPI 3.1 schema |
+
+After starting the API (`docker compose up --build`), open
+[http://localhost:8000/docs](http://localhost:8000/docs) in your browser.
+
+To authenticate in Swagger UI:
+
+1. Call `POST /auth/login` with a demo customer's credentials.
+2. Copy the `token` from the response.
+3. Click the **Authorize** button (top right), paste `Bearer <token>`, and click **Authorize**.
+4. All subsequent "Try it out" calls will include the token.
 
 ## Architecture
 
@@ -112,12 +132,32 @@ Full demo script: [docs/demo.md](docs/demo.md). VS Code REST Client: `scripts/de
 
 ## Tests
 
+Run the automated test suite:
+
 ```bash
+# In Docker (recommended — no local Python setup needed)
 docker compose run --rm api pytest
 
-# or locally
+# or locally (requires Python 3.12 and pip install -r requirements.txt)
 pytest
 ```
+
+Run a specific test file:
+
+```bash
+docker compose run --rm api pytest tests/modules/transfers/api/test_fee_quote.py -v
+docker compose run --rm api pytest tests/modules/transfers/api/test_create_transfer.py -v
+```
+
+### What the tests cover
+
+| File | Endpoints | Tests |
+| --- | --- | --- |
+| `tests/modules/transfers/api/test_fee_quote.py` | `GET /fees/quote` | 9 — happy-path fees, min/max amounts, missing/invalid input, auth required |
+| `tests/modules/transfers/api/test_create_transfer.py` | `POST /transfers` | 7 — missing idempotency key, wrong customer (403), validation errors, auth required |
+
+Tests use FastAPI's `TestClient` with an `EnvelopeClient` wrapper that asserts every response
+matches the standard response envelope.
 
 ## Stack
 

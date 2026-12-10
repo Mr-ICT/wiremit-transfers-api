@@ -25,6 +25,9 @@ router = APIRouter(tags=["Auth"])
     public=True,
     errors=[ErrorCode.EMAIL_TAKEN],
     summary="Register a new customer",
+    description="Creates a customer account, a wallet with the starting balance, "
+    "and recipient entries in both directions with every existing customer. "
+    "No token required.",
 )
 async def register(
     body: RegisterRequest,
@@ -59,6 +62,8 @@ async def register(
     public=True,
     errors=[ErrorCode.INVALID_CREDENTIALS],
     summary="Log in",
+    description="Returns a JWT access token (15-minute lifetime). "
+    "Wrong email or wrong password both return 401 INVALID_CREDENTIALS. No token required.",
 )
 async def login(
     body: LoginRequest,
@@ -82,6 +87,7 @@ async def login(
     status_code=204,
     errors=[],
     summary="Log out (revoke token)",
+    description="Revokes the caller's JWT. The token then gets 401 on every route. No body, 204 response.",
 )
 async def logout(
     caller: CurrentCustomer,

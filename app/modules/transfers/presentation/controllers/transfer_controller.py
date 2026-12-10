@@ -45,6 +45,9 @@ PageParams = Annotated[PageQuery, Depends()]
         ErrorCode.FORBIDDEN,
     ],
     summary="Create a transfer",
+    description="Creates a PENDING transfer. The total (amount + fee) is held from the sender's wallet "
+    "immediately. Requires an `Idempotency-Key` header (UUID). Same key + same body replays the "
+    "original response (200 REPLAYED); same key + different body returns 409.",
 )
 async def create_transfer(
     body: CreateTransferRequest,
@@ -88,6 +91,8 @@ async def create_transfer(
     data=TransferResponse,
     errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.FORBIDDEN],
     summary="Get a transfer",
+    description="Returns a single transfer visible to the caller. "
+    "`direction` is SENT or RECEIVED from the caller's point of view.",
 )
 async def get_transfer(
     transfer_id: UUID,
@@ -112,6 +117,8 @@ async def get_transfer(
     data=list[TransferEventResponse],
     errors=[ErrorCode.TRANSFER_NOT_FOUND],
     summary="Get transfer events",
+    description="Returns the status history for a transfer, oldest first. "
+    "At most 2 events (created → settled/cancelled). Not paginated.",
 )
 async def get_transfer_events(
     transfer_id: UUID,
@@ -129,6 +136,9 @@ async def get_transfer_events(
     data=TransferResponse,
     errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.TRANSFER_NOT_CANCELLABLE, ErrorCode.FORBIDDEN],
     summary="Cancel a PENDING transfer",
+    description="Cancels a PENDING transfer and refunds the total to the sender's wallet "
+    "in the same transaction. Only the sender can cancel. "
+    "Returns 409 TRANSFER_NOT_CANCELLABLE if the transfer is no longer PENDING.",
 )
 async def cancel_transfer(
     transfer_id: UUID,
@@ -154,6 +164,9 @@ async def cancel_transfer(
     paginated=True,
     errors=[ErrorCode.FORBIDDEN],
     summary="List transfers for a customer",
+    description="Returns the caller's transfers, newest first. "
+    "Filter by `status` (PENDING, PAID, FAILED, CANCELLED) and `direction` (sent or received). "
+    "Cursor-paginated.",
 )
 async def list_customer_transfers(
     customer_id: UUID,
@@ -192,6 +205,8 @@ async def list_customer_transfers(
     data=QuoteResponse,
     errors=[],
     summary="Get a fee quote for an amount",
+    description="Returns the fee and total for a given amount. "
+    "Fee is 3% of the amount (minimum $2.00). Amount must be between 10.00 and 1,000.00 USD.",
 )
 async def get_fee_quote(
     caller: CurrentCustomer,

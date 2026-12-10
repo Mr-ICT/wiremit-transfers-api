@@ -43,7 +43,9 @@ async def database_is_reachable() -> bool:
 @router.get(
     "/health",
     summary="Liveness and database check",
-    tags=["health"],
+    description="Returns `{\"status\": \"ok\"}` when the API and database are reachable. "
+    "Returns 503 when the database is unreachable. Not enveloped.",
+    tags=["Health"],
     response_model=HealthOk,
     responses={503: {"model": HealthUnavailable, "description": "Database unreachable"}},
 )

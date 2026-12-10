@@ -30,6 +30,7 @@ PageParams = Annotated[PageQuery, Depends()]
     data=CustomerResponse,
     errors=[],
     summary="Get the logged-in customer",
+    description="Returns the caller's profile including their current wallet balance.",
 )
 async def get_me(
     caller: CurrentCustomer,
@@ -56,6 +57,8 @@ async def get_me(
     paginated=True,
     errors=[ErrorCode.FORBIDDEN],
     summary="List recipients for a customer",
+    description="Returns every registered customer the caller can send money to, newest first. "
+    "Use `q` to filter by name (case-insensitive). Cursor-paginated.",
 )
 async def list_recipients(
     customer_id: UUID,
@@ -114,6 +117,7 @@ async def list_recipients(
     data=WalletResponse,
     errors=[ErrorCode.FORBIDDEN],
     summary="Get the customer's wallet",
+    description="Returns the caller's wallet with the current balance and currency.",
 )
 async def get_wallet(
     customer_id: UUID,
@@ -141,6 +145,9 @@ async def get_wallet(
     paginated=True,
     errors=[ErrorCode.FORBIDDEN],
     summary="List wallet entries (statement)",
+    description="The wallet statement: every balance change, newest first. "
+    "Entry types: WELCOME_CREDIT, TRANSFER_HOLD, TRANSFER_REFUND, TRANSFER_CREDIT, FEE_INCOME. "
+    "Cursor-paginated by entry id.",
 )
 async def list_wallet_entries(
     customer_id: UUID,
