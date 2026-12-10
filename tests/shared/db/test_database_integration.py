@@ -26,7 +26,10 @@ def _test_database_url() -> str | None:
 
 
 TEST_URL = _test_database_url()
-pytestmark = pytest.mark.skipif(TEST_URL is None, reason="TEST_DATABASE_URL not set")
+pytestmark = [
+    pytest.mark.db,
+    pytest.mark.skipif(TEST_URL is None, reason="TEST_DATABASE_URL not set"),
+]
 
 
 def run[T](coro_factory) -> T:  # type: ignore[no-untyped-def]

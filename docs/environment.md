@@ -8,9 +8,6 @@ is configured through connection URLs in `.env`.
 
 ### Option A: local Postgres in Docker (no sign-up)
 
-> The Docker setup (`docker-compose.yml`, the `local-db` profile and the `migrate` service) is
-> being added; until it lands, use option B or C.
-
 Nothing to create. Use these values in `.env` and start with the `local-db` profile (step 3):
 
 ```dotenv
@@ -70,8 +67,10 @@ docker compose up --build                      # options B and C: your own datab
 docker compose --profile local-db up --build   # option A: also starts the local Postgres container
 ```
 
-The one-shot `migrate` service applies migrations and loads the demo data (using
-`DATABASE_URL_UNPOOLED`); then `api` (http://localhost:8000) and `worker` start.
+The one-shot `migrate` service applies migrations (using `DATABASE_URL_UNPOOLED`), waiting up to
+60 seconds for the database to accept connections; then `api` starts on http://localhost:8000.
+Check it with `curl http://localhost:8000/health`, which returns `{"status":"ok"}`, or a 503 if the
+database is unreachable. Loading the demo data and the settlement `worker` are being added.
 
 | Task | Command |
 | --- | --- |

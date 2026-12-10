@@ -78,3 +78,44 @@ def test_base_metadata_uses_naming_convention() -> None:
         assert names == {"pk_naming_probe", "uq_naming_probe_code"}
     finally:
         Base.metadata.remove(table)
+
+
+class _FlakyConnection:
+    def __init__(self, failures: int) -> None:
+        self.failures = failures
+        self.attempts = 0
+
+    async def __aenter__(self) -> "_FlakyConnection":
+        self.attempts += 1
+        if self.attempts <= self.failures:
+            raise OSError("connection refused")
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def execute(self, statement: object) -> None:
+        return None
+
+
+class _FakeEngine:
+    def __init__(self, connection: _FlakyConnection) -> None:
+        self.connection = connection
+
+    def connect(self) -> _FlakyConnection:
+        return self.connection
+
+
+def test_wait_for_database_retries_until_reachable() -> None:
+    connection = _FlakyConnection(failures=2)
+    fake = _FakeEngine(connection)
+    asyncio.run(engine.wait_for_database(fake, timeout=5, interval=0.01))  # type: ignore[arg-type]
+    assert connection.attempts == 3
+
+
+def test_wait_for_database_gives_up_after_timeout() -> None:
+    connection = _FlakyConnection(failures=10_000)
+    fake = _FakeEngine(connection)
+    with pytest.raises(OSError):
+        asyncio.run(engine.wait_for_database(fake, timeout=0.1, interval=0.02))  # type: ignore[arg-type]
+    assert connection.attempts > 1

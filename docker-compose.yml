@@ -1,0 +1,45 @@
+# docker compose up --build                     use the database named in .env (e.g. Neon)
+# docker compose --profile local-db up --build  also start a local PostgreSQL container
+#
+# Every service reads .env (copy .env.example). migrate runs once and must succeed before api starts.
+
+services:
+  migrate:
+    build: .
+    image: wiremit-transfers-api:local
+    command: ["alembic", "upgrade", "head"]  # uses DATABASE_URL_UNPOOLED; waits up to 60 s for the DB
+    env_file: .env
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  api:
+    build: .
+    image: wiremit-transfers-api:local
+    env_file: .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Optional local PostgreSQL, off by default. With it, point DATABASE_URL at db:5432 (see .env.example).
+  # migrate does not depend on it (it is absent when using a hosted database); it retries instead.
+  db:
+    image: postgres:18-alpine
+    profiles: [local-db]
+    env_file: .env  # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"  # local machine only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
