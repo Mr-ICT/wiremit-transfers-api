@@ -3,26 +3,35 @@
 Each one builds the envelope, sets the HTTP status from the same value as the body's status,
 and adds the documented headers. Messages are written by the caller, e.g.
 ok(dto, message="Transfer cancelled.").
+
+build_error() is the one way any error response is built, by exception handlers and middleware
+alike. Controllers never call it: they raise AppError subclasses.
 """
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi.responses import JSONResponse
 
-from app.shared.kernel.request_context import get_request_id
+from app.shared.kernel.errors import DEFAULT_MESSAGES, ErrorCode, FieldIssue
+from app.shared.kernel.request_context import get_request_id, new_request_id
 from app.shared.web.envelope import (
+    ApiErrorResponse,
     ApiListResponse,
     ApiResponse,
+    ErrorMeta,
+    FieldError,
     Meta,
     Pagination,
     SuccessCode,
     utc_now,
 )
-from app.shared.web.middleware import new_request_id
+from app.shared.web.error_catalog import docs_url, status_for
 from app.shared.web.pagination import CursorPage
 
 NO_STORE = {"Cache-Control": "no-store"}
 REPLAYED_HEADER = "Idempotent-Replayed"
+REQUEST_ID_HEADER = "X-Request-Id"
 
 
 def _meta() -> Meta:
@@ -76,3 +85,41 @@ def page(result: CursorPage[Any], *, message: str) -> JSONResponse:
         meta=_meta(),
     )
     return _respond(body)
+
+
+def build_error(
+    code: ErrorCode,
+    message: str | None = None,
+    *,
+    field_errors: Sequence[FieldIssue] = (),
+    headers: Mapping[str, str] | None = None,
+    request_id: str | None = None,
+) -> JSONResponse:
+    """The error envelope for code, with the catalog status and the code's default message.
+
+    request_id defaults to the current request's id. The X-Request-Id header is set here too,
+    because the catch-all handler answers outside the request id middleware.
+    """
+    request_id = request_id or get_request_id() or new_request_id()
+    status = status_for(code)
+    body = ApiErrorResponse(
+        status=status,
+        code=code,
+        message=message or DEFAULT_MESSAGES[code],
+        errors=[
+            FieldError(
+                field=issue.field,
+                location=issue.location,
+                code=issue.code,
+                message=issue.message,
+                context=dict(issue.context),
+            )
+            for issue in field_errors
+        ],
+        meta=ErrorMeta(request_id=request_id, timestamp=utc_now(), docs_url=docs_url(code)),
+    )
+    return JSONResponse(
+        content=body.model_dump(mode="json"),
+        status_code=status,
+        headers={**(headers or {}), **NO_STORE, REQUEST_ID_HEADER: request_id},
+    )

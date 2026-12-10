@@ -5,24 +5,17 @@ Body size limit and security headers join this chain in later tasks.
 
 import logging
 import re
-import secrets
-import string
 import time
 
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.shared.kernel.request_context import reset_request_id, set_request_id
+from app.shared.kernel.request_context import new_request_id, reset_request_id, set_request_id
 
 REQUEST_ID_HEADER = "x-request-id"
-_ALPHABET = string.ascii_letters + string.digits
 _VALID_INCOMING_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 access_logger = logging.getLogger("app.access")
-
-
-def new_request_id() -> str:
-    return "req_" + "".join(secrets.choice(_ALPHABET) for _ in range(8))
 
 
 def _incoming_request_id(scope: Scope) -> str | None:
