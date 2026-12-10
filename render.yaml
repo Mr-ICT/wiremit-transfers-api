@@ -5,7 +5,8 @@
 #   api    — FastAPI web service (Docker, port 8000)
 #   worker — settlement + reporting background worker (Docker)
 #
-# Migrations run automatically via the api service's pre-deploy command.
+# Migrations run at container startup (before uvicorn) via scripts/start.sh,
+# because the free plan does not support pre-deploy commands.
 
 services:
   # ── API ──────────────────────────────────────────────────────────────
@@ -14,7 +15,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    dockerCommand: uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log --no-server-header
+    dockerCommand: sh scripts/start.sh
     healthCheckPath: /health
     envVars:
       - key: APP_ENV
@@ -27,7 +28,6 @@ services:
         value: "900"
       - key: DEMO_STARTING_BALANCE
         value: "2500.00"
-    preDeployCommand: sh scripts/migrate.sh
 
   # ── Worker ───────────────────────────────────────────────────────────
   - type: worker
