@@ -1,0 +1,168 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header
+from fastapi.responses import JSONResponse
+
+from app.modules.transfers.dependencies import TransferServiceDep
+from app.modules.transfers.domain.entities import TransferStatus
+from app.modules.transfers.domain.errors import IdempotencyKeyRequired
+from app.modules.transfers.presentation.dto.mappers import (
+    event_to_response,
+    transfer_to_response,
+)
+from app.modules.transfers.presentation.dto.transfer_dto import (
+    CreateTransferRequest,
+    TransferEventResponse,
+    TransferResponse,
+)
+from app.modules.transfers.service.transfer_service import CreateTransferCommand
+from app.shared.kernel.errors import ErrorCode
+from app.shared.web.endpoint import endpoint
+from app.shared.web.pagination import PageQuery
+from app.shared.web.responses import created, ok, page, replayed
+
+router = APIRouter(tags=["Transfers"])
+
+PageParams = Annotated[PageQuery, Depends()]
+
+
+@endpoint(
+    router.post,
+    "/transfers",
+    data=TransferResponse,
+    status_code=201,
+    replayable=True,
+    errors=[
+        ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
+        ErrorCode.RECIPIENT_NOT_OWNED,
+        ErrorCode.IDEMPOTENCY_KEY_REUSED,
+        ErrorCode.INSUFFICIENT_FUNDS,
+        ErrorCode.FORBIDDEN,
+    ],
+    summary="Create a transfer",
+)
+async def create_transfer(
+    body: CreateTransferRequest,
+    service: TransferServiceDep,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+) -> JSONResponse:
+    if idempotency_key is None:
+        raise IdempotencyKeyRequired()
+
+    result = await service.create_transfer(
+        CreateTransferCommand(
+            customer_id=body.customer_id,
+            recipient_id=body.recipient_id,
+            amount=body.amount,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+    dto = transfer_to_response(
+        result.transfer,
+        sender_name=result.sender_name,
+        recipient_name=result.recipient_name,
+        direction="SENT",
+    )
+
+    if result.replayed:
+        return replayed(dto.model_dump(mode="json"), message="Transfer replayed.")
+    return created(
+        dto.model_dump(mode="json"),
+        message="Transfer created.",
+        location=f"/transfers/{result.transfer.id}",
+    )
+
+
+@endpoint(
+    router.get,
+    "/transfers/{transfer_id}",
+    data=TransferResponse,
+    errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.FORBIDDEN],
+    summary="Get a transfer",
+)
+async def get_transfer(
+    transfer_id: UUID,
+    service: TransferServiceDep,
+) -> JSONResponse:
+    transfer, sender_name, recipient_name, direction = await service.get_transfer(
+        transfer_id
+    )
+    dto = transfer_to_response(
+        transfer,
+        sender_name=sender_name,
+        recipient_name=recipient_name,
+        direction=direction,
+    )
+    return ok(dto.model_dump(mode="json"), message="Transfer returned.")
+
+
+@endpoint(
+    router.get,
+    "/transfers/{transfer_id}/events",
+    data=list[TransferEventResponse],
+    errors=[ErrorCode.TRANSFER_NOT_FOUND],
+    summary="Get transfer events",
+)
+async def get_transfer_events(
+    transfer_id: UUID,
+    service: TransferServiceDep,
+) -> JSONResponse:
+    events = await service.get_events(transfer_id)
+    items = [event_to_response(e).model_dump(mode="json") for e in events]
+    return ok(items, message=f"{len(items)} event{'s' if len(items) != 1 else ''} returned.")
+
+
+@endpoint(
+    router.patch,
+    "/transfers/{transfer_id}/cancel",
+    data=TransferResponse,
+    errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.TRANSFER_NOT_CANCELLABLE, ErrorCode.FORBIDDEN],
+    summary="Cancel a PENDING transfer",
+)
+async def cancel_transfer(
+    transfer_id: UUID,
+    service: TransferServiceDep,
+) -> JSONResponse:
+    cancelled, sender_name, recipient_name = await service.cancel_transfer(
+        transfer_id
+    )
+    dto = transfer_to_response(
+        cancelled,
+        sender_name=sender_name,
+        recipient_name=recipient_name,
+        direction="SENT",
+    )
+    return ok(dto.model_dump(mode="json"), message="Transfer cancelled.")
+
+
+@endpoint(
+    router.get,
+    "/customers/{customer_id}/transfers",
+    data=TransferResponse,
+    paginated=True,
+    errors=[ErrorCode.FORBIDDEN],
+    summary="List transfers for a customer",
+)
+async def list_customer_transfers(
+    customer_id: UUID,
+    service: TransferServiceDep,
+    paging: PageParams = None,  # type: ignore[assignment]
+    status: TransferStatus | None = None,
+) -> JSONResponse:
+    if paging is None:
+        paging = PageQuery()
+
+    result = await service.list_transfers(
+        customer_id, status=status, limit=paging.limit, cursor=paging.cursor
+    )
+    mapped = result.map(
+        lambda t: transfer_to_response(
+            t, sender_name="", recipient_name="", direction="SENT"
+        ).model_dump(mode="json")
+    )
+    return page(
+        mapped,
+        message=f"{len(result.items)} transfer{'s' if len(result.items) != 1 else ''} returned.",
+    )
