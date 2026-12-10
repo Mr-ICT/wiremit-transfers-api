@@ -256,10 +256,21 @@ async def main() -> None:
     args = sys.argv[1:]
     if not args:
         print("Usage: python -m app.cli <command>")
-        print("Commands: seed-ledger, rebuild-summaries, demo idempotency, demo race")
+        print("Commands: seed-ledger, rebuild-summaries, export-openapi, demo idempotency, demo race")
         sys.exit(1)
 
     cmd = args[0]
+
+    if cmd == "export-openapi":
+        from pathlib import Path
+        from app.main import create_app
+        app = create_app()
+        schema = json.dumps(app.openapi(), indent=2, ensure_ascii=False)
+        out = Path(args[1]) if len(args) > 1 else Path("docs/openapi.json")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(schema + "\n", encoding="utf-8")
+        print(f"Wrote {out}")
+        return
 
     if cmd == "demo":
         if len(args) < 2:
