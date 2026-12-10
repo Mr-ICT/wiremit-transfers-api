@@ -44,7 +44,7 @@ changelog at the end.
 | --- | --- | --- |
 | `Authorization: Bearer <token>` | request | Required on every route except `/health`, `/auth/register`, `/auth/login` |
 | `Idempotency-Key: <uuid>` | request | Required on `POST /transfers` |
-| `X-Request-Id` | both | Accepted and echoed; generated if absent; also in `meta.requestId` |
+| `X-Request-Id` | both | Accepted and echoed if it is 1–64 characters of `A–Z a–z 0–9 . _ -`; otherwise, or if absent, a new `req_` + 8-character id is generated. Also in `meta.requestId` |
 | `Idempotent-Replayed: true` | response | The transfer already existed; nothing new was created |
 | `Location` | response | On every 201, the new resource's path |
 | `Cache-Control: no-store` | response | On every response |
@@ -503,3 +503,4 @@ All seeded customers use the password `Demo-Pass-2026!` and start with 2,500.00 
 | Date | Change |
 | --- | --- |
 | 2026-12-09 | v1 written contract-first from the design. Defines `Customer.balance`, `Recipient.maskedEmail`, `Transfer.senderName`, `recipientName`, `direction`, and the `TransferEvent`, `WalletEntry` and `MonthlySummary` shapes that the design left open |
+| 2026-12-09 | `X-Request-Id`: an incoming id is echoed only if it is 1–64 safe characters (`A–Z a–z 0–9 . _ -`); anything else is replaced by a generated `req_` id, so client values cannot inject into logs or headers |
