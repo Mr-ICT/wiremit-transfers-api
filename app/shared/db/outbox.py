@@ -17,7 +17,7 @@ async def write_outbox(
     result = await session.execute(
         text("""
             INSERT INTO outbox (event_type, transfer_id, payload, request_id, created_at)
-            VALUES (:event_type, :transfer_id, :payload::jsonb, :request_id, now())
+            VALUES (:event_type, :transfer_id, CAST(:payload AS jsonb), :request_id, now())
             RETURNING id
         """),
         {

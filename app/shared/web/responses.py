@@ -44,7 +44,7 @@ def _respond(
     body: ApiResponse[Any] | ApiListResponse[Any], headers: dict[str, str] | None = None
 ) -> JSONResponse:
     return JSONResponse(
-        content=body.model_dump(mode="json"),
+        content=body.model_dump(mode="json", by_alias=True),
         status_code=body.status,
         headers={**NO_STORE, **(headers or {})},
     )
@@ -119,7 +119,7 @@ def build_error(
         meta=ErrorMeta(request_id=request_id, timestamp=utc_now(), docs_url=docs_url(code)),
     )
     return JSONResponse(
-        content=body.model_dump(mode="json"),
+        content=body.model_dump(mode="json", by_alias=True),
         status_code=status,
         headers={**(headers or {}), **NO_STORE, REQUEST_ID_HEADER: request_id},
     )

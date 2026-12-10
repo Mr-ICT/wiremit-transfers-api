@@ -34,13 +34,15 @@ class CamelModel(BaseModel):
 
     model_config = ConfigDict(
         alias_generator=to_camel,
-        validate_by_name=True,
+        populate_by_name=True,
         validate_by_alias=True,
         serialize_by_alias=True,
-        # Fields with defaults are always sent, so the response schema marks them required:
-        # generated clients then type error, data and errors as present, never optional.
         json_schema_serialization_defaults_required=True,
     )
+
+    def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+        kwargs.setdefault("by_alias", True)
+        return super().model_dump(**kwargs)
 
 
 class SuccessCode(StrEnum):

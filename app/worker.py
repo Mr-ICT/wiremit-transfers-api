@@ -147,7 +147,7 @@ async def write_outbox_raw(session, event_type: str, transfer_id: UUID, payload:
     await session.execute(
         text("""
             INSERT INTO outbox (event_type, transfer_id, payload, created_at)
-            VALUES (:event_type, :transfer_id, :payload::jsonb, now())
+            VALUES (:event_type, :transfer_id, CAST(:payload AS jsonb), now())
         """),
         {
             "event_type": event_type,

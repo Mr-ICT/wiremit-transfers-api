@@ -50,7 +50,7 @@ CREATE TABLE transfers (
   CHECK (total = amount + fee),
   FOREIGN KEY (recipient_id, customer_id)
     REFERENCES recipients(id, customer_id) ON DELETE RESTRICT,
-  UNIQUE (customer_id, idempotency_key)
+  CONSTRAINT uq_transfers_customer_idempotency UNIQUE (customer_id, idempotency_key)
 );
 CREATE INDEX transfers_customer_created_idx
   ON transfers (customer_id, created_at DESC, id DESC);
@@ -87,6 +87,7 @@ CREATE TABLE wallets (
   kind         TEXT NOT NULL CHECK (kind IN ('CUSTOMER','FEES')),
   currency     CHAR(3) NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
   balance      NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK ((kind = 'CUSTOMER') = (customer_id IS NOT NULL))
 );
