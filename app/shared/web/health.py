@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from app.shared.db.engine import get_engine, ping_database
 from app.shared.web.responses import NO_STORE
 
-HEALTH_DB_TIMEOUT_SECONDS = 5.0  # long enough for a serverless database to wake up
+HEALTH_DB_TIMEOUT_SECONDS = 15.0  # long enough for a serverless database to wake up
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

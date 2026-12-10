@@ -58,14 +58,14 @@ async def _run() -> None:
                 print("Seed data already present, skipping.")
                 return
 
-            for statement in sql.split(";"):
-                statement = statement.strip()
-                if not statement or statement.startswith("--"):
-                    lines = [l for l in statement.splitlines() if l.strip() and not l.strip().startswith("--")]
-                    if not lines:
-                        continue
-                if statement:
-                    await conn.execute(statement)
+            clean_lines = [
+                l for l in sql.splitlines() if not l.strip().startswith("--")
+            ]
+            clean_sql = "\n".join(clean_lines)
+            for statement in clean_sql.split(";"):
+                if not statement.strip():
+                    continue
+                await conn.execute(statement.strip())
 
             password_hash = _hash_password(DEMO_PASSWORD)
             if password_hash:
