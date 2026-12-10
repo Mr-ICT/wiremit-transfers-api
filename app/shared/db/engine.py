@@ -1,7 +1,11 @@
 """The async engine and session factory, created once at start-up and disposed at shutdown."""
 
+import asyncio
+import logging
 from typing import Any
 
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -12,6 +16,8 @@ from sqlalchemy.ext.asyncio import (
 from app.shared.config import asyncpg_connection
 
 CONNECT_TIMEOUT_SECONDS = 10  # serverless databases can take a few seconds to wake
+
+logger = logging.getLogger(__name__)
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
@@ -55,6 +61,34 @@ def set_session_factory(factory: async_sessionmaker[AsyncSession] | None) -> Non
     """Replace the session factory, e.g. with one bound to a test's outer transaction."""
     global _session_factory
     _session_factory = factory
+
+
+async def ping_database(engine: AsyncEngine, *, timeout: float) -> None:
+    """Run SELECT 1; raises on any failure, or TimeoutError after ``timeout`` seconds."""
+    async with asyncio.timeout(timeout), engine.connect() as connection:
+        await connection.execute(text("SELECT 1"))
+
+
+async def wait_for_database(engine: AsyncEngine, *, timeout: float, interval: float = 2) -> None:
+    """Retry ping_database until it succeeds or ``timeout`` seconds have passed.
+
+    Used by one-shot jobs (migrations) that may start before the database accepts connections,
+    e.g. a local container still booting or a serverless database waking up.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while True:
+        try:
+            await ping_database(engine, timeout=max(deadline - loop.time(), 0.1))
+            return
+        except (OSError, TimeoutError, DBAPIError) as exc:
+            if loop.time() + interval >= deadline:
+                raise
+            logger.warning(
+                "database not reachable yet; retrying",
+                extra={"fields": {"error": type(exc).__name__, "retryInSeconds": interval}},
+            )
+            await asyncio.sleep(interval)
 
 
 async def dispose_engine() -> None:
