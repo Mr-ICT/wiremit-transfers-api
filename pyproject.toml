@@ -48,19 +48,194 @@ select = [
     "S",    # bandit security checks
     "DTZ",  # naive datetimes
     "RUF",  # ruff-specific
+    "TID251",  # banned-api, configured below
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert is how pytest checks
+# shared.web owns the envelope: the only code that builds JSONResponse or handles HTTPException.
+# Its own tests build throwaway apps whose routes are annotated with JSONResponse.
+"app/shared/web/**" = ["TID251"]
+"tests/shared/web/**" = ["TID251"]
 
+# R1, R2: routes return ok()/created()/replayed()/page() and code raises AppError subclasses.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"fastapi.HTTPException".msg = "Raise an AppError subclass; shared.web turns it into the envelope."
+"fastapi.exceptions.HTTPException".msg = "Raise an AppError subclass; shared.web turns it into the envelope."
+"starlette.exceptions.HTTPException".msg = "Raise an AppError subclass; shared.web turns it into the envelope."
+"fastapi.responses.JSONResponse".msg = "Return ok()/created()/replayed()/page() from app.shared.web.responses (annotate the route with fastapi.Response)."
+"starlette.responses.JSONResponse".msg = "Return ok()/created()/replayed()/page() from app.shared.web.responses (annotate the route with fastapi.Response)."
+
+# Module rules (09-modular-architecture): one-way dependencies, other modules only through
+# api.py, and a framework-free domain. Feature modules do not exist yet, so every contract that
+# names them uses wildcards (`app.modules.auth.**`): a wildcard that matches nothing is kept,
+# while a plain module name that does not exist is an error. `pkg.**` matches everything below
+# pkg but not pkg itself, so a module's own __init__.py stays empty.
 [tool.importlinter]
 root_package = "app"
+include_external_packages = true  # needed to forbid fastapi, pydantic, sqlalchemy, ...
 
 [[tool.importlinter.contracts]]
 name = "shared never imports a feature module"
 type = "forbidden"
 source_modules = ["app.shared"]
 forbidden_modules = ["app.modules"]
+
+[[tool.importlinter.contracts]]
+name = "auth depends only on customers and wallets"
+type = "forbidden"
+source_modules = ["app.modules.auth.**"]
+forbidden_modules = ["app.modules.transfers.**", "app.modules.reporting.**"]
+
+[[tool.importlinter.contracts]]
+name = "transfers depends only on customers and wallets"
+type = "forbidden"
+source_modules = ["app.modules.transfers.**"]
+forbidden_modules = ["app.modules.auth.**", "app.modules.reporting.**"]
+
+[[tool.importlinter.contracts]]
+name = "customers depends on no other module"
+type = "forbidden"
+source_modules = ["app.modules.customers.**"]
+forbidden_modules = [
+    "app.modules.auth.**",
+    "app.modules.wallets.**",
+    "app.modules.transfers.**",
+    "app.modules.reporting.**",
+]
+
+[[tool.importlinter.contracts]]
+name = "wallets depends on no other module"
+type = "forbidden"
+source_modules = ["app.modules.wallets.**"]
+forbidden_modules = [
+    "app.modules.auth.**",
+    "app.modules.customers.**",
+    "app.modules.transfers.**",
+    "app.modules.reporting.**",
+]
+
+[[tool.importlinter.contracts]]
+name = "reporting depends on no other module (only on events)"
+type = "forbidden"
+source_modules = ["app.modules.reporting.**"]
+forbidden_modules = [
+    "app.modules.auth.**",
+    "app.modules.customers.**",
+    "app.modules.wallets.**",
+    "app.modules.transfers.**",
+]
+
+# "Only through api.py": each module's insides are forbidden to the other modules, except the
+# direct import of its api.py. Indirect imports are allowed, since api.py itself calls into its
+# own module (other module -> customers.api -> customers.service is fine).
+[[tool.importlinter.contracts]]
+name = "other modules use customers only through customers.api"
+type = "forbidden"
+source_modules = [
+    "app.modules.auth.**",
+    "app.modules.wallets.**",
+    "app.modules.transfers.**",
+    "app.modules.reporting.**",
+]
+forbidden_modules = ["app.modules.customers.**"]
+ignore_imports = ["app.modules.** -> app.modules.customers.api"]
+unmatched_ignore_imports_alerting = "none"
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "other modules use wallets only through wallets.api"
+type = "forbidden"
+source_modules = [
+    "app.modules.auth.**",
+    "app.modules.customers.**",
+    "app.modules.transfers.**",
+    "app.modules.reporting.**",
+]
+forbidden_modules = ["app.modules.wallets.**"]
+ignore_imports = ["app.modules.** -> app.modules.wallets.api"]
+unmatched_ignore_imports_alerting = "none"
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "other modules use auth only through auth.api"
+type = "forbidden"
+source_modules = [
+    "app.modules.customers.**",
+    "app.modules.wallets.**",
+    "app.modules.transfers.**",
+    "app.modules.reporting.**",
+]
+forbidden_modules = ["app.modules.auth.**"]
+ignore_imports = ["app.modules.** -> app.modules.auth.api"]
+unmatched_ignore_imports_alerting = "none"
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "other modules use transfers only through transfers.api"
+type = "forbidden"
+source_modules = [
+    "app.modules.auth.**",
+    "app.modules.customers.**",
+    "app.modules.wallets.**",
+    "app.modules.reporting.**",
+]
+forbidden_modules = ["app.modules.transfers.**"]
+ignore_imports = ["app.modules.** -> app.modules.transfers.api"]
+unmatched_ignore_imports_alerting = "none"
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "other modules use reporting only through reporting.api"
+type = "forbidden"
+source_modules = [
+    "app.modules.auth.**",
+    "app.modules.customers.**",
+    "app.modules.wallets.**",
+    "app.modules.transfers.**",
+]
+forbidden_modules = ["app.modules.reporting.**"]
+ignore_imports = ["app.modules.** -> app.modules.reporting.api"]
+unmatched_ignore_imports_alerting = "none"
+allow_indirect_imports = true
+
+# R3 and the layer table: domain is plain Python on shared.kernel only.
+[[tool.importlinter.contracts]]
+name = "domain imports no framework, database or outer layer"
+type = "forbidden"
+source_modules = ["app.modules.*.domain"]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+    "pydantic",
+    "pydantic_settings",
+    "sqlalchemy",
+    "asyncpg",
+    "app.shared.web",
+    "app.shared.db",
+    "app.shared.config",
+    "app.modules.*.api",
+    "app.modules.*.dependencies",
+    "app.modules.*.service",
+    "app.modules.*.persistence",
+    "app.modules.*.presentation",
+]
+
+# R3: services know error codes, never HTTP. Direct imports only: a service may call another
+# module's api.py, which can (indirectly) reach FastAPI, e.g. auth's current_customer dependency.
+[[tool.importlinter.contracts]]
+name = "service imports no web framework or presentation code"
+type = "forbidden"
+source_modules = ["app.modules.*.service"]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+    "app.shared.web.endpoint",
+    "app.shared.web.responses",
+    "app.shared.web.exception_handlers",
+    "app.modules.*.presentation",
+]
+allow_indirect_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
