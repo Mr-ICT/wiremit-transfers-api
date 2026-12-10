@@ -57,6 +57,48 @@ async def seed_ledger() -> None:
         print("Conservation check passed.")
 
 
+async def rebuild_summaries() -> None:
+    """Truncate customer_monthly_summaries and replay from transfers."""
+    from decimal import Decimal
+    from sqlalchemy import text
+    from app.shared.db.engine import get_session_factory
+
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        await session.execute(text("DELETE FROM customer_monthly_summaries"))
+
+        result = await session.execute(
+            text("""
+                SELECT
+                    t.customer_id,
+                    date_trunc('month', t.created_at)::date AS month,
+                    count(*) AS transfer_count,
+                    sum(t.amount) AS total_amount,
+                    sum(t.fee) AS total_fees
+                FROM transfers t
+                WHERE t.status IN ('PENDING', 'PAID')
+                GROUP BY t.customer_id, date_trunc('month', t.created_at)::date
+            """)
+        )
+        rows = result.all()
+        for row in rows:
+            await session.execute(
+                text("""
+                    INSERT INTO customer_monthly_summaries
+                        (customer_id, month, transfer_count, total_amount, total_fees, updated_at)
+                    VALUES (:cid, :month, :cnt, :amt, :fees, now())
+                """),
+                {
+                    "cid": row.customer_id,
+                    "month": row.month,
+                    "cnt": row.transfer_count,
+                    "amt": row.total_amount,
+                    "fees": row.total_fees,
+                },
+            )
+        print(f"Rebuilt summaries for {len(rows)} customer-months.")
+
+
 async def main() -> None:
     settings = get_settings()
     url = settings.database_url_unpooled.get_secret_value() if settings.database_url_unpooled else settings.database_url.get_secret_value()
@@ -65,12 +107,14 @@ async def main() -> None:
         args = sys.argv[1:]
         if not args:
             print("Usage: python -m app.cli <command>")
-            print("Commands: seed-ledger")
+            print("Commands: seed-ledger, rebuild-summaries")
             sys.exit(1)
 
         cmd = args[0]
         if cmd == "seed-ledger":
             await seed_ledger()
+        elif cmd == "rebuild-summaries":
+            await rebuild_summaries()
         else:
             print(f"Unknown command: {cmd}", file=sys.stderr)
             sys.exit(1)

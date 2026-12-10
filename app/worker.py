@@ -157,6 +157,100 @@ async def write_outbox_raw(session, event_type: str, transfer_id: UUID, payload:
     )
 
 
+async def _project_summary(event_id: int, event_type: str, payload: dict) -> None:
+    """Update monthly summary from an outbox event."""
+    factory = get_session_factory()
+
+    async with factory() as session, session.begin():
+        from app.shared.db.transaction import _session as session_var
+        token = session_var.set(session)
+        try:
+            already = await session.execute(
+                text("SELECT 1 FROM processed_events WHERE consumer = 'reporting' AND event_id = :eid"),
+                {"eid": event_id},
+            )
+            if already.first() is not None:
+                return
+
+            customer_id = UUID(payload["customerId"])
+            amount = Decimal(payload["amount"])
+            fee = Decimal(payload["fee"])
+
+            # Get the transfer's created_at to determine which month
+            t_result = await session.execute(
+                text("SELECT created_at FROM transfers WHERE id = :tid"),
+                {"tid": UUID(payload["transferId"])},
+            )
+            t_row = t_result.first()
+            if t_row is None:
+                await mark_processed("reporting", event_id)
+                return
+
+            month = t_row.created_at.replace(day=1, hour=0, minute=0, second=0, microsecond=0).date()
+
+            if event_type == "transfer.created":
+                delta_count, delta_amount, delta_fees = 1, amount, fee
+            elif event_type in ("transfer.cancelled", "transfer.failed"):
+                delta_count, delta_amount, delta_fees = -1, -amount, -fee
+            else:
+                # transfer.paid changes nothing
+                await mark_processed("reporting", event_id)
+                return
+
+            await session.execute(
+                text("""
+                    INSERT INTO customer_monthly_summaries
+                        (customer_id, month, transfer_count, total_amount, total_fees, updated_at)
+                    VALUES (:cid, :month, :dc, :da, :df, now())
+                    ON CONFLICT (customer_id, month) DO UPDATE SET
+                        transfer_count = customer_monthly_summaries.transfer_count + :dc,
+                        total_amount   = customer_monthly_summaries.total_amount + :da,
+                        total_fees     = customer_monthly_summaries.total_fees + :df,
+                        updated_at     = now()
+                """),
+                {
+                    "cid": customer_id,
+                    "month": month,
+                    "dc": delta_count,
+                    "da": delta_amount,
+                    "df": delta_fees,
+                },
+            )
+            await mark_processed("reporting", event_id)
+            logger.info("projected summary for customer %s month %s (%s)", customer_id, month, event_type)
+        finally:
+            session_var.reset(token)
+
+
+async def poll_reporting() -> int:
+    """Pick and project unprocessed outbox events into summaries."""
+    factory = get_session_factory()
+
+    async with factory() as session:
+        result = await session.execute(
+            text("""
+                SELECT o.id AS event_id, o.event_type, o.transfer_id, o.payload
+                FROM outbox o
+                WHERE o.event_type IN ('transfer.created', 'transfer.cancelled', 'transfer.failed')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM processed_events pe
+                    WHERE pe.consumer = 'reporting' AND pe.event_id = o.id
+                  )
+                ORDER BY o.id
+                LIMIT 20
+            """)
+        )
+        rows = result.all()
+
+    count = 0
+    for row in rows:
+        import json as _json
+        payload = row.payload if isinstance(row.payload, dict) else _json.loads(row.payload)
+        await _project_summary(row.event_id, row.event_type, payload)
+        count += 1
+    return count
+
+
 async def poll_once(settings) -> int:
     """Pick and settle unprocessed transfer.created events. Returns count processed."""
     factory = get_session_factory()
@@ -201,7 +295,10 @@ async def run_forever() -> None:
             try:
                 count = await poll_once(settings)
                 if count:
-                    logger.info("processed %d events", count)
+                    logger.info("settled %d events", count)
+                r_count = await poll_reporting()
+                if r_count:
+                    logger.info("projected %d summary events", r_count)
             except Exception:
                 logger.exception("poll error")
             await asyncio.sleep(POLL_INTERVAL)
