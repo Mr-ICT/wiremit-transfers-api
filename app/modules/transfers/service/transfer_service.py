@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 
+from app.shared.db.outbox import write_outbox
 from app.shared.db.transaction import current_session, transactional
 from app.shared.kernel.money import calculate_fee
 from app.shared.web.pagination import Cursor, CursorPage
@@ -103,6 +104,18 @@ class TransferService:
                 reason="Transfer created.",
             )
             await self._wallets.hold(cmd.customer_id, transfer.id, total)
+            await write_outbox(
+                "transfer.created",
+                transfer.id,
+                {
+                    "transferId": str(transfer.id),
+                    "customerId": str(cmd.customer_id),
+                    "recipientId": str(cmd.recipient_id),
+                    "amount": str(cmd.amount),
+                    "fee": str(fee),
+                    "total": str(total),
+                },
+            )
             return CreateTransferResult(
                 transfer=transfer,
                 replayed=False,
@@ -190,6 +203,17 @@ class TransferService:
             reason="Customer requested cancellation.",
         )
         await self._wallets.refund(cancelled.customer_id, transfer_id, cancelled.total)
+        await write_outbox(
+            "transfer.cancelled",
+            transfer_id,
+            {
+                "transferId": str(transfer_id),
+                "customerId": str(cancelled.customer_id),
+                "amount": str(cancelled.amount),
+                "fee": str(cancelled.fee),
+                "total": str(cancelled.total),
+            },
+        )
 
         session = current_session()
         sender = await session.execute(
