@@ -4,6 +4,7 @@ from app.modules.transfers.domain.entities import Transfer, TransferEvent, Trans
 from app.modules.transfers.domain.errors import (
     IdempotencyKeyRequired,
     IdempotencyKeyReused,
+    InsufficientFunds,
     RecipientNotOwned,
     TransferNotCancellable,
     TransferNotFound,
@@ -13,6 +14,7 @@ from app.modules.transfers.domain.ports import TransferEventRepository, Transfer
 __all__ = [
     "IdempotencyKeyRequired",
     "IdempotencyKeyReused",
+    "InsufficientFunds",
     "RecipientNotOwned",
     "Transfer",
     "TransferEvent",

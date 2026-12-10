@@ -24,3 +24,7 @@ class IdempotencyKeyRequired(AppError):
 
 class IdempotencyKeyReused(AppError):
     code = ErrorCode.IDEMPOTENCY_KEY_REUSED
+
+
+class InsufficientFunds(AppError):
+    code = ErrorCode.INSUFFICIENT_FUNDS
