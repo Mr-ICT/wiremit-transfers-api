@@ -7,7 +7,3 @@ class InvalidCredentials(AppError):
 
 class EmailTaken(AppError):
     code = ErrorCode.EMAIL_TAKEN
-
-
-class Forbidden(AppError):
-    code = ErrorCode.FORBIDDEN
