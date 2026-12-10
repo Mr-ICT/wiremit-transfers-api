@@ -41,14 +41,14 @@ async def register(
         id=str(result.customer.id),
         full_name=result.customer.full_name,
         email=result.customer.email,
-        balance="2500.00",
+        balance=f"{result.balance:.2f}",
         currency="USD",
         created_at=result.customer.created_at,
     )
     return created(
         dto.model_dump(mode="json"),
         message="Account created.",
-        location=f"/customers/{result.customer.id}",
+        location=f"/me",
     )
 
 

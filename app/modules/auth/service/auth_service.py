@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from app.modules.customers.api import Customer, CustomerRepository, RecipientRepository
+from app.modules.wallets.api import WalletService
 from app.shared.config import get_settings
 from app.shared.db.transaction import transactional
 
@@ -36,6 +38,7 @@ class TokenResult:
 class RegisterResult:
     customer: Customer
     token: TokenResult
+    balance: Decimal
 
 
 class AuthService:
@@ -45,11 +48,13 @@ class AuthService:
         recipients: RecipientRepository,
         credentials: CredentialRepository,
         revoked_tokens: RevokedTokenRepository,
+        wallets: WalletService,
     ) -> None:
         self._customers = customers
         self._recipients = recipients
         self._credentials = credentials
         self._revoked_tokens = revoked_tokens
+        self._wallets = wallets
 
     @transactional
     async def register(self, cmd: RegisterCommand) -> RegisterResult:
@@ -76,6 +81,9 @@ class AuthService:
             await self._recipients.add_many(rows)
 
         settings = get_settings()
+        wallet, _entry = await self._wallets.create_wallet(
+            customer.id, settings.demo_starting_balance
+        )
         token_str, _jti = create_access_token(
             customer.id,
             secret=settings.jwt_secret.get_secret_value(),
@@ -89,6 +97,7 @@ class AuthService:
                 token_type="Bearer",
                 expires_in=settings.jwt_ttl_seconds,
             ),
+            balance=wallet.balance,
         )
 
     @transactional(read_only=True)
