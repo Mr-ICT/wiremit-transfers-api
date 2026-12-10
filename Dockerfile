@@ -25,6 +25,8 @@ WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY db ./db
+COPY scripts ./scripts
 COPY app ./app
 
 # Source stays root-owned and read-only for the app user.
