@@ -50,6 +50,14 @@ async def _run() -> None:
         sql = re.sub(r"(?m)^\s*COMMIT\s*;", "", sql)
 
         async with conn.transaction():
+            already_seeded = await conn.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM customers WHERE id = $1)",
+                CUSTOMER_IDS[0],
+            )
+            if already_seeded:
+                print("Seed data already present, skipping.")
+                return
+
             for statement in sql.split(";"):
                 statement = statement.strip()
                 if not statement or statement.startswith("--"):
