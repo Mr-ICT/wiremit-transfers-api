@@ -53,23 +53,49 @@ neon branches reset dev --parent
 docker compose up --build
 ```
 
-## Railway deployment
+## Render deployment (recommended)
 
-The API is hosted on Railway with the Neon `production` branch as the database.
+The repo includes a `render.yaml` blueprint that creates both services automatically.
 
-1. Create a Railway project with two services from the same repo:
-   - **api**: default command (`uvicorn ...`)
-   - **worker**: custom start command `python -m app.worker`
-2. Add a one-off deploy command for migrations: `sh scripts/migrate.sh`
-3. Set environment variables in Railway (never in the repo):
-   - `APP_ENV=production`
-   - `DATABASE_URL` — PostgreSQL connection string
-   - `JWT_SECRET` — a fresh 32+ byte secret
-   - `SETTLEMENT_DELAY_SECONDS=60`
-4. Deploy. The health check at `/health` confirms the API is running.
+### One-click setup
+
+1. Push the repo to GitHub.
+2. Go to [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**.
+3. Connect the GitHub repo (`wiremit-transfers-api`).
+4. Render reads `render.yaml` and shows the two services: **wiremit-api** and **wiremit-worker**.
+5. Set the environment variables Render marks as "needs value":
+   - `DATABASE_URL` — your Neon (or any PostgreSQL) connection string
+   - `JWT_SECRET` — auto-generated for the api; copy the same value to the worker
+6. Click **Apply**. Render builds the Docker image, runs migrations via the pre-deploy command,
+   and starts both services.
+
+### What runs where
+
+| Service | Type | Command | Port |
+| --- | --- | --- | --- |
+| wiremit-api | Web | `uvicorn app.main:create_app --factory ...` | 8000 |
+| wiremit-worker | Background Worker | `python -m app.worker` | — |
+
+Migrations run automatically before each deploy via the api service's **pre-deploy command**
+(`sh scripts/migrate.sh`): Alembic migrations → seed data → ledger check → rebuild summaries.
+
+### CI/CD
+
+Render auto-deploys on every push to `main`. No GitHub Actions needed — Render watches the repo
+and rebuilds the Docker image on each push.
+
+### Manual deploy
+
+If auto-deploy is off, trigger a deploy from the Render dashboard or with the Render CLI:
+
+```bash
+render deploys create <service-id>
+```
 
 ## Production notes
 
 - The `production` Neon branch is never touched by local work or tests.
-- Connection strings and secrets are set in Railway, never committed.
+- Connection strings and secrets are set in Render, never committed.
 - The same Docker image runs the API, worker and CLI — the entrypoint command selects the mode.
+- Health check: Render pings `/health` to verify the API is up.
+- Free plan services spin down after 15 minutes of inactivity; first request after idle takes ~30s.

@@ -1,0 +1,49 @@
+# Render Blueprint — deploy with "New Blueprint Instance" in the Render dashboard.
+# https://docs.render.com/infrastructure-as-code
+#
+# Services:
+#   api    — FastAPI web service (Docker, port 8000)
+#   worker — settlement + reporting background worker (Docker)
+#
+# Migrations run automatically via the api service's pre-deploy command.
+
+services:
+  # ── API ──────────────────────────────────────────────────────────────
+  - type: web
+    name: wiremit-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log --no-server-header
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false  # set manually in Render dashboard
+      - key: JWT_SECRET
+        generateValue: true  # Render generates a random 64-char secret
+      - key: JWT_TTL_SECONDS
+        value: "900"
+      - key: DEMO_STARTING_BALANCE
+        value: "2500.00"
+    preDeployCommand: sh scripts/migrate.sh
+
+  # ── Worker ───────────────────────────────────────────────────────────
+  - type: worker
+    name: wiremit-worker
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m app.worker
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false  # set manually in Render dashboard (same as api)
+      - key: JWT_SECRET
+        sync: false  # copy from api service
+      - key: WORKER_POLL_SECONDS
+        value: "5"
+      - key: SETTLEMENT_DELAY_SECONDS
+        value: "60"
