@@ -19,6 +19,34 @@ outbox-driven settlement worker, and a uniform response envelope.
 - **Recipient directory** &mdash; every registered customer can send to every other; searchable by name
 - **Uniform error handling** &mdash; every response follows a typed envelope with stable error codes and field-level validation details
 
+## Where I chose to focus and why
+
+I focused on the **backend**: correctness of the money flow, validation and tests.
+
+**Why:** Wiremit moves real money for real people, so I wanted to get the basics right first. A transfer must never be charged twice, a fee must never be miscalculated, and a cancel must never refund money that has already settled. My background is in QA and user acceptance testing on national government systems, which made me most comfortable proving behaviour with tests before adding features.
+
+In practice that meant:
+
+- **Exact money arithmetic.** All amounts use `Decimal` and are stored as `NUMERIC(12,2)`, never floats. The fee is rounded half-up to the cent, with a USD 2.00 minimum.
+- **Database constraints as the last line of defence.** `CHECK` constraints enforce the amount range, the status values and `total = amount + fee`. A composite foreign key guarantees a transfer's recipient belongs to the same customer.
+- **Safe state changes.** Cancel uses a single conditional `UPDATE ... WHERE status = 'PENDING'`, so a cancel and a settlement running at the same moment cannot both succeed. The loser gets a `409`.
+- **Idempotent transfer creation.** An `Idempotency-Key` header means a retry or a double-click returns the original transfer instead of creating a second one.
+- **Clear errors.** Every error returns a consistent JSON body with a stable code and field-level details, so a client can show a useful message.
+
+After the backend worked, I added a small Next.js web client and deployed both, so the reviewers can try the service without installing anything.
+
+## Assumptions
+
+- **Currency and precision.** All amounts are in USD with at most 2 decimal places. An amount like `10.005` is rejected with `400`, not rounded.
+- **Amount limits are inclusive.** USD 10.00 and USD 1,000.00 are both allowed.
+- **Fee rounding.** 3% of the amount is rounded half-up to the nearest cent, then raised to USD 2.00 if it is lower. The customer pays `amount + fee`.
+- **Recipients are other registered customers.** A recipient row links a sender to another customer, and a customer cannot add themselves. To keep the demo simple, every new customer automatically gets every other customer as a saved recipient.
+- **Wallets.** The brief does not say where the money comes from, so each customer has a wallet. Registering funds it with a USD 2,500 demo balance. Creating a transfer places a hold for the total, and cancelling refunds it in full.
+- **Settlement is simulated.** There is no real payment provider. A background worker settles `PENDING` transfers after a configurable delay (60 seconds by default). Amounts ending in `.13` become `FAILED` so the failure path can be demonstrated. Everything else becomes `PAID`.
+- **Authentication.** Transfers belong to a customer, so the API uses JWT login. A customer can only see and act on their own transfers.
+- **Only `PENDING` transfers can be cancelled.** Cancelling a `PAID`, `FAILED` or already `CANCELLED` transfer returns `409`.
+- **File locations.** `schema.sql`, `queries.sql` and the sample data (`seed.sql`) are in the `db/` folder.
+
 ## System architecture
 
 ```mermaid
