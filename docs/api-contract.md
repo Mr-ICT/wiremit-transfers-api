@@ -6,7 +6,7 @@ in parallel. Any change to it is made in the same pull request as the code chang
 changelog at the end.
 
 - **Base URL (local):** `http://localhost:8000`
-- **Base URL (hosted):** added when the API is deployed
+- **Base URL (production):** `https://wiremit-api.onrender.com`
 - **Format:** JSON, UTF-8. Interactive docs at `/docs`, schema at `/openapi.json`.
 
 ## Contents
@@ -519,3 +519,4 @@ All seeded customers use the password `Demo-Pass-2026!` and start with 2,500.00 
 | 2026-12-09 | `X-Request-Id`: an incoming id is echoed only if it is 1–64 safe characters (`A–Z a–z 0–9 . _ -`); anything else is replaced by a generated `req_` id, so client values cannot inject into logs or headers |
 | 2026-12-09 | `GET /customers/{id}/recipients` is ordered newest first (by `createdAt`, then `id`) instead of by name, so every list uses the same cursor and ordering rule |
 | 2026-12-09 | Errors: documented how validation errors are reported (summary message, `field: "body"` for whole-body and malformed-JSON problems, one entry per field, `context` keys `min`, `max`, `maxDecimals`, `allowed`), the `docsUrl` anchor format and the `Allow` header on 405. The validation example message now starts with the field name as sent (`amount must be ...`, was `Amount must be ...`). No code, status or envelope key changed |
+| 2026-12-10 | Base URL (production) added: `https://wiremit-api.onrender.com`. API is deployed and all 41 E2E tests pass against production |
