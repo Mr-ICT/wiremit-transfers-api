@@ -21,6 +21,10 @@ router = APIRouter(tags=["Reporting"])
     data=MonthlySummaryResponse,
     errors=[ErrorCode.FORBIDDEN],
     summary="Monthly transfer summary",
+    description="Returns the number of transfers, total amount and total fees "
+    "the caller sent in a given month. The summary is built asynchronously from "
+    "transfer events, so it may lag a few seconds; `asOf` says how fresh it is. "
+    "Pass `month` as YYYY-MM; defaults to the current UTC month.",
 )
 async def get_summary(
     customer_id: UUID,
