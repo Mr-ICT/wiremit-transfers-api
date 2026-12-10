@@ -1,0 +1,39 @@
+# Secrets: never in the build context
+.env
+.env.*
+.neon
+
+# Local-only and version control
+.git
+.gitignore
+.docs
+.claude
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+
+# Python and tool caches
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.import_linter_cache
+.coverage
+.coverage.*
+htmlcov
+coverage.xml
+
+# Not needed in the image
+.github
+tests
+docs
+scripts
+*.md
+.pre-commit-config.yaml
+.vscode
+.idea
