@@ -10,6 +10,8 @@ from app.shared.db.transaction import current_session, transactional
 from app.shared.kernel.money import calculate_fee
 from app.shared.web.pagination import Cursor, CursorPage
 
+from app.modules.wallets.api import WalletService
+
 from ..domain.entities import Transfer, TransferEvent, TransferStatus
 from ..domain.errors import (
     IdempotencyKeyReused,
@@ -41,9 +43,11 @@ class TransferService:
         self,
         transfers: TransferRepository,
         events: TransferEventRepository,
+        wallets: WalletService,
     ) -> None:
         self._transfers = transfers
         self._events = events
+        self._wallets = wallets
 
     @transactional
     async def create_transfer(self, cmd: CreateTransferCommand) -> CreateTransferResult:
@@ -98,6 +102,7 @@ class TransferService:
                 to_status=TransferStatus.PENDING,
                 reason="Transfer created.",
             )
+            await self._wallets.hold(cmd.customer_id, transfer.id, total)
             return CreateTransferResult(
                 transfer=transfer,
                 replayed=False,
@@ -184,6 +189,7 @@ class TransferService:
             to_status=TransferStatus.CANCELLED,
             reason="Customer requested cancellation.",
         )
+        await self._wallets.refund(cancelled.customer_id, transfer_id, cancelled.total)
 
         session = current_session()
         sender = await session.execute(
