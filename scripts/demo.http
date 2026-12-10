@@ -1,0 +1,103 @@
+### Wiremit Transfers API — Demo requests
+### Open in VS Code with the REST Client extension.
+### Run requests in order: register/login first to capture the token.
+
+@baseUrl = http://localhost:8000
+
+### Health check
+GET {{baseUrl}}/health
+
+###
+
+### Register (creates Chipo if not seeded)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Chipo Moyo",
+  "email": "chipo@demo.wiremit.test",
+  "password": "Demo-Pass-2026!"
+}
+
+###
+
+### Login as Chipo
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "chipo@demo.wiremit.test",
+  "password": "Demo-Pass-2026!"
+}
+
+###
+
+@token = {{login.response.body.data.accessToken}}
+
+### Get current customer
+GET {{baseUrl}}/me
+Authorization: Bearer {{token}}
+
+###
+
+### List recipients
+# @name recipients
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/recipients
+Authorization: Bearer {{token}}
+
+###
+
+### Fee quote
+GET {{baseUrl}}/fees/quote?amount=100.00
+Authorization: Bearer {{token}}
+
+###
+
+### Create transfer (100.00 to first recipient)
+POST {{baseUrl}}/transfers
+Content-Type: application/json
+Authorization: Bearer {{token}}
+Idempotency-Key: {{$guid}}
+
+{
+  "customerId": "{{login.response.body.data.id}}",
+  "recipientId": "{{recipients.response.body.data[0].id}}",
+  "amount": "100.00"
+}
+
+###
+
+### List transfers
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/transfers
+Authorization: Bearer {{token}}
+
+###
+
+### Get wallet
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/wallet
+Authorization: Bearer {{token}}
+
+###
+
+### Wallet entries (statement)
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/wallet/entries
+Authorization: Bearer {{token}}
+
+###
+
+### Monthly summary
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/summary
+Authorization: Bearer {{token}}
+
+###
+
+### Monthly summary for a specific month
+GET {{baseUrl}}/customers/{{login.response.body.data.id}}/summary?month=2026-12
+Authorization: Bearer {{token}}
+
+###
+
+### Logout
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{token}}
