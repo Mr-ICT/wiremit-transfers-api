@@ -132,14 +132,14 @@ Full demo script: [docs/demo.md](docs/demo.md). VS Code REST Client: `scripts/de
 
 ## Tests
 
-Run the automated test suite:
+Run the automated test suite. Set `APP_ENV=test` so database tests run against `DATABASE_URL`:
 
 ```bash
 # In Docker (recommended — no local Python setup needed)
-docker compose run --rm api pytest
+APP_ENV=test docker compose run --rm api pytest
 
 # or locally (requires Python 3.12 and pip install -r requirements.txt)
-pytest
+APP_ENV=test pytest
 ```
 
 Run a specific test file:
