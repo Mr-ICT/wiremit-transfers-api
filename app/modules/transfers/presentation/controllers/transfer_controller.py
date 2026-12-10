@@ -1,7 +1,8 @@
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
 
 from app.modules.transfers.dependencies import TransferServiceDep
@@ -11,6 +12,7 @@ from app.modules.transfers.presentation.dto.mappers import (
     event_to_response,
     transfer_to_response,
 )
+from app.modules.transfers.presentation.dto.quote_dto import QuoteResponse
 from app.modules.transfers.presentation.dto.transfer_dto import (
     CreateTransferRequest,
     TransferEventResponse,
@@ -18,6 +20,7 @@ from app.modules.transfers.presentation.dto.transfer_dto import (
 )
 from app.modules.transfers.service.transfer_service import CreateTransferCommand
 from app.shared.kernel.errors import ErrorCode, Forbidden
+from app.shared.kernel.money import calculate_fee
 from app.shared.web.auth import CurrentCustomer
 from app.shared.web.endpoint import endpoint
 from app.shared.web.pagination import PageQuery
@@ -181,3 +184,25 @@ async def list_customer_transfers(
         mapped,
         message=f"{len(result.items)} transfer{'s' if len(result.items) != 1 else ''} returned.",
     )
+
+
+@endpoint(
+    router.get,
+    "/fees/quote",
+    data=QuoteResponse,
+    errors=[],
+    summary="Get a fee quote for an amount",
+)
+async def get_fee_quote(
+    caller: CurrentCustomer,
+    amount: Decimal = Query(..., ge=Decimal("10.00"), le=Decimal("1000.00")),
+) -> JSONResponse:
+    fee = calculate_fee(amount)
+    total = amount + fee
+    dto = QuoteResponse(
+        amount=f"{amount:.2f}",
+        fee=f"{fee:.2f}",
+        total=f"{total:.2f}",
+        currency="USD",
+    )
+    return ok(dto.model_dump(mode="json"), message="Fee quote returned.")
