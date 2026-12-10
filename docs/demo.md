@@ -5,7 +5,7 @@ A 10-minute walkthrough from a clean machine.
 ## Prerequisites
 
 - Docker and Docker Compose
-- `.env` file with database credentials and `JWT_SECRET` (see [deployment.md](deployment.md))
+- `.env` file with `DATABASE_URL`, `JWT_SECRET` and `APP_ENV` (see [environment.md](environment.md))
 
 ## Setup
 
