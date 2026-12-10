@@ -163,7 +163,7 @@ type FieldError = {
   "data": null,
   "errors": [
     { "field": "amount", "location": "body", "code": "OUT_OF_RANGE",
-      "message": "Amount must be between 10.00 and 1000.00 USD.", "context": { "min": "10.00", "max": "1000.00" } },
+      "message": "amount must be between 10.00 and 1000.00 USD.", "context": { "min": "10.00", "max": "1000.00" } },
     { "field": "recipientId", "location": "body", "code": "INVALID_FORMAT",
       "message": "recipientId must be a UUID.", "context": {} }
   ],
@@ -173,6 +173,18 @@ type FieldError = {
 
 **Field codes:** `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_MANY_DECIMALS`, `TOO_SHORT`,
 `TOO_LONG`, `UNKNOWN_FIELD`, `INVALID_VALUE`, `MALFORMED_JSON`.
+
+- `message` says how many fields are invalid (`"1 field is invalid."`, `"2 fields are invalid."`);
+  for a body that is not valid JSON it is `"The request body is not valid JSON."` and the one
+  field error has `"field": "body"`, `"location": "body"`, `"code": "MALFORMED_JSON"`.
+- A problem with the body as a whole (missing, or not a JSON object) uses `"field": "body"`.
+- Each field appears at most once in `errors`. Query and header problems use `"location": "query"`
+  or `"header"`; header names are lower-case (`"idempotency-key"`).
+- `context` carries the limit that was broken: `{ "min": "10.00", "max": "1000.00" }` for a range,
+  `{ "min": 12 }` / `{ "max": 100 }` for one bound or a length, `{ "maxDecimals": 2 }`, or
+  `{ "allowed": ["PENDING", "PAID"] }` for `INVALID_VALUE` on an enum. Otherwise `{}`.
+- `meta.docsUrl` is `/docs#errors-<code in lower case>`, the code's row in the catalog at `/docs`.
+- 405 responses carry an `Allow` header listing the accepted methods.
 
 ### Business error: 409
 
@@ -504,3 +516,4 @@ All seeded customers use the password `Demo-Pass-2026!` and start with 2,500.00 
 | --- | --- |
 | 2026-12-09 | v1 written contract-first from the design. Defines `Customer.balance`, `Recipient.maskedEmail`, `Transfer.senderName`, `recipientName`, `direction`, and the `TransferEvent`, `WalletEntry` and `MonthlySummary` shapes that the design left open |
 | 2026-12-09 | `X-Request-Id`: an incoming id is echoed only if it is 1–64 safe characters (`A–Z a–z 0–9 . _ -`); anything else is replaced by a generated `req_` id, so client values cannot inject into logs or headers |
+| 2026-12-09 | Errors: documented how validation errors are reported (summary message, `field: "body"` for whole-body and malformed-JSON problems, one entry per field, `context` keys `min`, `max`, `maxDecimals`, `allowed`), the `docsUrl` anchor format and the `Allow` header on 405. The validation example message now starts with the field name as sent (`amount must be ...`, was `Amount must be ...`). No code, status or envelope key changed |

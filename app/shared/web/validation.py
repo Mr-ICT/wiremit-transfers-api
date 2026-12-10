@@ -55,16 +55,9 @@ def _none(_: Context) -> Context:
     return {}
 
 
-def _range(ctx: Context) -> Context:
-    values = {"min": _text(ctx["min"]), "max": _text(ctx["max"])}
-    if "currency" in ctx:
-        values["currency"] = _text(ctx["currency"])
-    return values
-
-
 def _range_message(field: str, ctx: Context) -> tuple[FieldErrorCode, str, Context]:
-    values = _range(ctx)
-    suffix = f" {values['currency']}" if "currency" in values else ""
+    values = {"min": _text(ctx["min"]), "max": _text(ctx["max"])}
+    suffix = f" {ctx['currency']}" if "currency" in ctx else ""
     message = f"{_subject(field)} must be between {values['min']} and {values['max']}{suffix}."
     return FieldErrorCode.OUT_OF_RANGE, message, values
 

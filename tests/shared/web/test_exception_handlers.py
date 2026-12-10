@@ -17,6 +17,7 @@ from app.shared.web.exception_handlers import install_error_handling
 from app.shared.web.middleware import AccessLogMiddleware, RequestIdMiddleware
 from app.shared.web.pagination import InvalidCursor
 from app.shared.web.responses import ok
+from app.shared.web.validation import field_errors_from
 
 ENVELOPE_KEYS = ["error", "status", "code", "message", "data", "errors", "meta"]
 REQUEST_ID = "test-req-1"
@@ -304,3 +305,19 @@ def test_openapi_description_lists_the_catalog() -> None:
     description = build_app().openapi()["info"]["description"]
     for code in ErrorCode:
         assert f'id="errors-{code.lower()}"' in description
+
+
+def test_custom_out_of_range_error_names_both_limits() -> None:
+    [issue] = field_errors_from(
+        [
+            {
+                "type": "out_of_range",
+                "loc": ("body", "amount"),
+                "msg": "pydantic text",
+                "ctx": {"min": "10.00", "max": "1000.00", "currency": "USD"},
+            }
+        ]
+    )
+    assert issue.code == "OUT_OF_RANGE"
+    assert issue.message == "amount must be between 10.00 and 1000.00 USD."
+    assert dict(issue.context) == {"min": "10.00", "max": "1000.00"}
