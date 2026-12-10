@@ -16,7 +16,12 @@ from app.shared.kernel.request_context import get_request_id
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        entry: dict[str, Any] = {
+        entry: dict[str, Any] = {}
+        fields = getattr(record, "fields", None)
+        if isinstance(fields, dict):
+            entry.update(fields)
+        # Core keys are written last so extra fields can never overwrite them.
+        entry |= {
             "time": datetime.fromtimestamp(record.created, tz=UTC).isoformat(
                 timespec="milliseconds"
             ),
@@ -25,9 +30,6 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "requestId": get_request_id(),
         }
-        fields = getattr(record, "fields", None)
-        if isinstance(fields, dict):
-            entry.update(fields)
         if record.exc_info:
             entry["exception"] = self.formatException(record.exc_info)
         return json.dumps(entry, default=str)
@@ -40,5 +42,3 @@ def configure_logging(level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
-    # The server's own access log would duplicate ours and include raw query strings.
-    logging.getLogger("uvicorn.access").disabled = True

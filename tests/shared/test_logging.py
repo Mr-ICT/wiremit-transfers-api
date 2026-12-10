@@ -1,8 +1,10 @@
 import json
 import logging
 
+import pytest
+
 from app.shared.kernel.request_context import reset_request_id, set_request_id
-from app.shared.logging import JsonFormatter
+from app.shared.logging import JsonFormatter, configure_logging
 
 
 def make_record(message: str, **extra: object) -> logging.LogRecord:
@@ -31,6 +33,32 @@ def test_formats_one_json_object_with_request_id() -> None:
 def test_request_id_is_null_outside_a_request() -> None:
     entry = json.loads(JsonFormatter().format(make_record("startup")))
     assert entry["requestId"] is None
+
+
+def test_extra_fields_cannot_overwrite_core_keys() -> None:
+    token = set_request_id("req_real0001")
+    try:
+        record = make_record("real", fields={"message": "fake", "requestId": "spoof", "x": 1})
+        entry = json.loads(JsonFormatter().format(record))
+    finally:
+        reset_request_id(token)
+    assert entry["message"] == "real"
+    assert entry["requestId"] == "req_real0001"
+    assert entry["x"] == 1
+
+
+def test_configure_logging_writes_json_to_stdout(capsys: pytest.CaptureFixture[str]) -> None:
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    try:
+        configure_logging()
+        logging.getLogger("app.test").info("configured", extra={"fields": {"k": "v"}})
+        entry = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    finally:
+        root.handlers[:] = saved_handlers
+        root.setLevel(saved_level)
+    assert entry["message"] == "configured"
+    assert entry["k"] == "v"
 
 
 def test_includes_exception_text() -> None:
