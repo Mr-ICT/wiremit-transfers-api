@@ -8,6 +8,9 @@ is configured through connection URLs in `.env`.
 
 ### Option A: local Postgres in Docker (no sign-up)
 
+> The Docker setup (`docker-compose.yml`, the `local-db` profile and the `migrate` service) is
+> being added; until it lands, use option B or C.
+
 Nothing to create. Use these values in `.env` and start with the `local-db` profile (step 3):
 
 ```dotenv
@@ -38,7 +41,8 @@ neon cs test --database-name wiremit            # TEST_DATABASE_URL
 ### Option C: any other PostgreSQL
 
 Put its URL in `DATABASE_URL`. If you connect through a transaction-mode pooler (PgBouncer, a
-Supabase pooler), set `DATABASE_POOLER=true` and put the direct URL in `DATABASE_URL_UNPOOLED`.
+Supabase pooler), set `DATABASE_POOLER=true` and put the direct URL in `DATABASE_URL_UNPOOLED`. Some older
+PgBouncer versions also need unique prepared-statement names; Neon's pooler does not.
 
 ## 2. Create `.env`
 
@@ -81,6 +85,10 @@ The one-shot `migrate` service applies migrations and loads the demo data (using
   parameters it does not understand are removed.
 - TLS follows the URL: `sslmode=require` (or `verify-ca`/`verify-full`) turns it on; no `sslmode`
   or `sslmode=disable` connects without it, which is fine for a local database.
+- `verify-ca`/`verify-full` check the server certificate against a root certificate in
+  `~/.postgresql/root.crt` (or `PGSSLROOTCERT`). Certificate file parameters in the URL
+  (`sslrootcert`, `sslcert`, `sslkey`, `sslpassword`, `sslcrl`) are not supported yet: the app
+  refuses to start rather than silently ignore them.
 - With `DATABASE_POOLER=true` the app turns off prepared-statement caching, which transaction-mode
   poolers do not support.
 - Serverless databases such as Neon pause when idle; the first request after a pause can take a
