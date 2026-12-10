@@ -48,7 +48,7 @@ def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
     monkeypatch.setenv("SETTLEMENT_DELAY_SECONDS", "0")
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.database_url == DB_URL
+    assert settings.database_url.get_secret_value() == DB_URL
     assert settings.settlement_delay_seconds == 0
 
 
@@ -120,7 +120,7 @@ def test_rejects_other_schemes() -> None:
 
 def test_unpooled_url_defaults_to_database_url() -> None:
     settings = make(database_url=DB_URL, jwt_secret=GOOD_SECRET)
-    assert settings.database_url_unpooled == DB_URL
+    assert settings.database_url_unpooled.get_secret_value() == DB_URL
     assert settings.database_pooler is False
 
 
@@ -130,19 +130,36 @@ def test_unpooled_url_and_pooler_read_from_environment(monkeypatch: pytest.Monke
     monkeypatch.setenv("DATABASE_POOLER", "true")
     monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.database_url_unpooled == NEON_DIRECT
+    assert settings.database_url_unpooled.get_secret_value() == NEON_DIRECT
     assert settings.database_pooler is True
 
 
 def test_unpooled_url_defaults_when_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", DB_URL)
     monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
-    assert Settings(_env_file=None).database_url_unpooled == DB_URL  # type: ignore[call-arg]
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.database_url_unpooled.get_secret_value() == DB_URL
 
 
-def test_secret_is_hidden_in_repr() -> None:
-    settings = make(database_url=DB_URL, jwt_secret=GOOD_SECRET)
+def test_secrets_and_database_passwords_are_hidden_in_repr() -> None:
+    url = "postgresql://user:db-password-123@localhost:5432/db"
+    settings = make(database_url=url, test_database_url=url, jwt_secret=GOOD_SECRET)
     assert GOOD_SECRET not in repr(settings)
+    assert "db-password-123" not in repr(settings)
+    assert "db-password-123" not in str(settings)
+
+
+@pytest.mark.parametrize("field", ["database_url", "database_url_unpooled", "test_database_url"])
+def test_invalid_urls_fail_when_settings_load(field: str) -> None:
+    values = {"database_url": DB_URL, "jwt_secret": GOOD_SECRET, field: "mysql://u:p@h/db"}
+    with pytest.raises(ValidationError, match="postgres"):
+        make(**values)
+
+
+@pytest.mark.parametrize("param", ["sslrootcert", "sslcert", "sslkey", "sslpassword", "sslcrl"])
+def test_rejects_tls_file_params_instead_of_dropping_them(param: str) -> None:
+    with pytest.raises(ValueError, match=param):
+        asyncpg_connection(f"postgresql://u:p@h/db?sslmode=verify-full&{param}=/x")
 
 
 def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:

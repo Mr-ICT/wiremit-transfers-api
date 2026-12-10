@@ -19,8 +19,8 @@ def _test_database_url() -> str | None:
         settings = Settings()  # type: ignore[call-arg]
     except Exception:  # no usable .env or environment: nothing to connect to
         return None
-    url = settings.test_database_url
-    if url and url == settings.database_url:
+    url = settings.test_database_url.get_secret_value() if settings.test_database_url else None
+    if url and url == settings.database_url.get_secret_value():
         pytest.fail("TEST_DATABASE_URL must not be the runtime DATABASE_URL")
     return url
 

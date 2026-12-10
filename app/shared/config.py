@@ -11,6 +11,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 MIN_JWT_SECRET_BYTES = 32
 _POSTGRES_SCHEMES = {"postgres", "postgresql", "postgresql+asyncpg"}
 _TLS_MODES = {"allow", "prefer", "require", "verify-ca", "verify-full"}
+# TLS file options asyncpg would need but that we do not pass through; refuse rather than drop.
+_UNSUPPORTED_TLS_PARAMS = {"sslrootcert", "sslcert", "sslkey", "sslpassword", "sslcrl"}
 
 
 def asyncpg_connection(url: str, *, pooler: bool = False) -> tuple[str, dict[str, Any]]:
@@ -24,7 +26,10 @@ def asyncpg_connection(url: str, *, pooler: bool = False) -> tuple[str, dict[str
     parts = urlsplit(url)
     if parts.scheme not in _POSTGRES_SCHEMES:
         raise ValueError("database URL must start with postgres:// or postgresql://")
-    sslmode = parse_qs(parts.query).get("sslmode", ["disable"])[-1]
+    query = parse_qs(parts.query)
+    if unsupported := sorted(_UNSUPPORTED_TLS_PARAMS & query.keys()):
+        raise ValueError(f"database URL parameter not supported: {', '.join(unsupported)}")
+    sslmode = query.get("sslmode", ["disable"])[-1]
     if sslmode not in _TLS_MODES | {"disable"}:
         raise ValueError("unsupported sslmode in database URL")
 
@@ -37,10 +42,13 @@ def asyncpg_connection(url: str, *, pooler: bool = False) -> tuple[str, dict[str
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
 
-    database_url: str  # API and worker at runtime
-    database_url_unpooled: str = ""  # migrations, seeding, CLI; defaults to database_url
+    # URLs hold passwords, so they are secrets: hidden in repr and logs.
+    database_url: SecretStr  # API and worker at runtime
+    database_url_unpooled: SecretStr = SecretStr(
+        ""
+    )  # migrations, seeding, CLI; default database_url
     database_pooler: bool = False  # true when database_url goes through a transaction pooler
-    test_database_url: str | None = None  # pytest only; never the runtime database
+    test_database_url: SecretStr | None = None  # pytest only; never the runtime database
     jwt_secret: SecretStr
     jwt_ttl_seconds: int = Field(default=900, gt=0)
     worker_poll_seconds: float = Field(default=2, gt=0)
@@ -52,6 +60,13 @@ class Settings(BaseSettings):
     def _jwt_secret_long_enough(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value().encode("utf-8")) < MIN_JWT_SECRET_BYTES:
             raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_BYTES} bytes")
+        return value
+
+    @field_validator("database_url", "database_url_unpooled", "test_database_url")
+    @classmethod
+    def _url_is_usable(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and value.get_secret_value():
+            asyncpg_connection(value.get_secret_value())  # raises ValueError at start-up
         return value
 
     @model_validator(mode="before")
