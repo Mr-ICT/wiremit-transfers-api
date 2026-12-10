@@ -31,6 +31,8 @@ def engine_options(connect_args: dict[str, Any]) -> dict[str, Any]:
 def init_engine(database_url: str, *, pooler: bool = False, **overrides: Any) -> AsyncEngine:
     """Create the engine and session factory. Called by an entry point's start-up code."""
     global _engine, _session_factory
+    if _engine is not None:
+        raise RuntimeError("Database engine already initialised; call dispose_engine() first")
     url, connect_args = asyncpg_connection(database_url, pooler=pooler)
     _engine = create_async_engine(url, **(engine_options(connect_args) | overrides))
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False)

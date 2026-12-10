@@ -27,6 +27,35 @@ def test_engine_options_small_pool_with_connect_timeout() -> None:
     }
 
 
+def test_init_passes_pooler_and_tls_args_to_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_create(url: str, **kwargs: object) -> object:
+        captured.update(kwargs, url=url)
+        return object()
+
+    monkeypatch.setattr(engine, "create_async_engine", fake_create)
+    monkeypatch.setattr(engine, "_engine", None)
+    monkeypatch.setattr(engine, "_session_factory", None)
+    engine.init_engine("postgresql://u:p@pooler.example/db?sslmode=require", pooler=True)
+    assert captured["url"] == "postgresql+asyncpg://u:p@pooler.example/db"
+    assert captured["connect_args"] == {
+        "ssl": "require",
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
+        "timeout": 10,
+    }
+
+
+def test_second_init_is_refused() -> None:
+    engine.init_engine("postgresql+asyncpg://u:p@localhost:1/none")
+    try:
+        with pytest.raises(RuntimeError, match="already initialised"):
+            engine.init_engine("postgresql+asyncpg://u:p@localhost:1/none")
+    finally:
+        asyncio.run(engine.dispose_engine())
+
+
 def test_dispose_clears_engine_and_factory() -> None:
     engine.init_engine("postgresql+asyncpg://u:p@localhost:1/none")
     asyncio.run(engine.dispose_engine())
