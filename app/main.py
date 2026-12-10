@@ -19,6 +19,9 @@ from app.modules.auth.presentation.controllers.auth_controller import (
 from app.modules.customers.presentation.controllers.customer_controller import (
     router as customers_router,
 )
+from app.modules.reporting.presentation.controllers.summary_controller import (
+    router as reporting_router,
+)
 from app.modules.transfers.presentation.controllers.transfer_controller import (
     router as transfers_router,
 )
@@ -63,4 +66,5 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(customers_router)
     app.include_router(transfers_router)
+    app.include_router(reporting_router)
     return app
