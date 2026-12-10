@@ -79,6 +79,13 @@ def test_flipped_character_is_rejected() -> None:
         decode_cursor(tampered)
 
 
+@pytest.mark.parametrize("junk", ["!", "*", "+", "/", "=", " ", "\n"])
+def test_characters_outside_url_safe_base64_are_rejected(junk: str) -> None:
+    token = encode_cursor(WHEN, ROW_ID)
+    with pytest.raises(InvalidCursor):
+        decode_cursor(token[:10] + junk + token[10:])
+
+
 def test_invalid_cursor_is_a_value_error_with_a_safe_message() -> None:
     error = InvalidCursor()
     assert isinstance(error, ValueError)

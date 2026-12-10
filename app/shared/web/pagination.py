@@ -10,6 +10,7 @@ CursorPage without depending on the web framework.
 import base64
 import binascii
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,6 +22,8 @@ from pydantic import Field
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 MAX_CURSOR_LENGTH = 200  # a real cursor is about 100 characters; refuse anything far larger
+# base64 decoding silently skips characters outside its alphabet, so check them first.
+_CURSOR_ALPHABET = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 class InvalidCursor(ValueError):
@@ -52,7 +55,7 @@ def encode_cursor(created_at: datetime, row_id: UUID) -> str:
 
 def decode_cursor(token: str) -> Cursor:
     """Turn a cursor back into a position; raise InvalidCursor for anything malformed."""
-    if not token or len(token) > MAX_CURSOR_LENGTH:
+    if len(token) > MAX_CURSOR_LENGTH or not _CURSOR_ALPHABET.fullmatch(token):
         raise InvalidCursor
     try:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
