@@ -9,6 +9,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from app.shared.kernel.errors import AppError, ErrorCode
 from app.shared.web.pagination import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -89,10 +90,11 @@ def test_characters_outside_url_safe_base64_are_rejected(junk: str) -> None:
         decode_cursor(token[:10] + junk + token[10:])
 
 
-def test_invalid_cursor_is_a_value_error_with_a_safe_message() -> None:
+def test_invalid_cursor_is_an_app_error_with_a_safe_message() -> None:
     error = InvalidCursor()
-    assert isinstance(error, ValueError)
-    assert str(error) == "The cursor is not valid. Start again from the first page."
+    assert isinstance(error, AppError)
+    assert error.code is ErrorCode.INVALID_CURSOR
+    assert error.message == "The cursor is not valid. Start again from the first page."
 
 
 @dataclass

@@ -11,6 +11,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 from pydantic.alias_generators import to_camel
 
+from app.shared.kernel.errors import ErrorCode, FieldErrorCode, FieldLocation
+
 
 def to_utc_z(value: datetime) -> str:
     """ISO 8601 in UTC with a trailing Z, to the second: 2026-12-09T10:15:00Z."""
@@ -47,15 +49,12 @@ class SuccessCode(StrEnum):
     REPLAYED = "REPLAYED"
 
 
-FieldLocation = Literal["body", "query", "path", "header"]
-
-
 class FieldError(CamelModel):
     """One problem with one input field, so a form can highlight it."""
 
     field: str
     location: FieldLocation
-    code: str
+    code: FieldErrorCode
     message: str
     context: dict[str, Any] = Field(default_factory=dict)
 
@@ -106,15 +105,11 @@ class ApiListResponse[T](CamelModel):
 
 
 class ApiErrorResponse(CamelModel):
-    """Error envelope, used here only to document error responses in OpenAPI.
-
-    code is a plain string until the error code catalog lands; building error responses and the
-    exception handlers come with it.
-    """
+    """Error envelope. build_error() in responses.py is the only place that fills it in."""
 
     error: Literal[True] = True
     status: int
-    code: str
+    code: ErrorCode
     message: str
     data: None = None
     errors: list[FieldError] = Field(default_factory=list)

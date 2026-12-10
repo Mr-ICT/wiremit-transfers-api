@@ -19,6 +19,8 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.shared.kernel.errors import AppError, ErrorCode
+
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 MAX_CURSOR_LENGTH = 200  # a real cursor is about 100 characters; refuse anything far larger
@@ -26,11 +28,10 @@ MAX_CURSOR_LENGTH = 200  # a real cursor is about 100 characters; refuse anythin
 _CURSOR_ALPHABET = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-class InvalidCursor(ValueError):
-    """The cursor was not produced by this API, or was changed. Maps to 400 INVALID_CURSOR."""
+class InvalidCursor(AppError):
+    """The cursor was not produced by this API, or was changed. Answered as 400 INVALID_CURSOR."""
 
-    def __init__(self) -> None:
-        super().__init__("The cursor is not valid. Start again from the first page.")
+    code = ErrorCode.INVALID_CURSOR
 
 
 @dataclass(frozen=True, slots=True)
