@@ -65,6 +65,9 @@ def test_encode_refuses_naive_time() -> None:
         _b64({"c": "2026-12-08T16:02:11Z", "i": "3a9b"}),
         _b64({"c": 1, "i": str(ROW_ID)}),
         base64.urlsafe_b64encode(b"\xff\xfe").decode(),
+        # extreme offsets overflow datetime when normalised to UTC
+        _b64({"c": "0001-01-01T00:00:00+01:00", "i": str(ROW_ID)}),
+        _b64({"c": "9999-12-31T23:59:59-01:00", "i": str(ROW_ID)}),
     ],
 )
 def test_malformed_or_tampered_cursor_is_rejected(token: str) -> None:

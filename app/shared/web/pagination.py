@@ -70,11 +70,12 @@ def decode_cursor(token: str) -> Cursor:
     try:
         when = datetime.fromisoformat(created_at)
         uuid = UUID(row_id)
-    except ValueError as exc:
+        if when.tzinfo is None:
+            raise InvalidCursor
+        # An extreme offset can push the time outside datetime's range when normalised.
+        return Cursor(created_at=when.astimezone(UTC), id=uuid)
+    except (ValueError, OverflowError) as exc:
         raise InvalidCursor from exc
-    if when.tzinfo is None:
-        raise InvalidCursor
-    return Cursor(created_at=when.astimezone(UTC), id=uuid)
 
 
 Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT)]
