@@ -17,6 +17,29 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: wiremit
+          POSTGRES_DB: wiremit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiremit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://wiremit:wiremit@localhost:5432/wiremit
+      JWT_SECRET: ci-test-secret-that-is-at-least-32-bytes-long
+      APP_ENV: test
+      SETTLEMENT_DELAY_SECONDS: "0"
+      DEMO_STARTING_BALANCE: "2500.00"
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +51,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Install
+      - name: Install dependencies
         run: python -m pip install -e ".[dev]"
 
       - name: Attribution check (PR title and commit messages)
@@ -68,5 +91,14 @@ jobs:
       - name: Dependency audit
         run: pip-audit -r requirements.txt --no-deps --disable-pip --strict
 
+      - name: Run migrations
+        run: alembic upgrade head
+
+      - name: Seed demo data
+        run: python scripts/run_seed.py
+
       - name: Tests
-        run: pytest
+        run: pytest -v
+
+      - name: Docker build
+        run: docker build -t wiremit-api .
