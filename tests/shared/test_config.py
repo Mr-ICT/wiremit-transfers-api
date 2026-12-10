@@ -3,7 +3,13 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.shared.config import MIN_JWT_SECRET_BYTES, Settings, get_settings
+from app.shared.config import (
+    MIN_JWT_SECRET_BYTES,
+    Settings,
+    get_settings,
+    is_pooled_url,
+    to_asyncpg_url,
+)
 
 DB_URL = "postgresql+asyncpg://user:pass@localhost:5432/db"
 GOOD_SECRET = "s" * MIN_JWT_SECRET_BYTES
@@ -13,6 +19,8 @@ GOOD_SECRET = "s" * MIN_JWT_SECRET_BYTES
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
+        "TEST_DATABASE_URL",
         "JWT_SECRET",
         "JWT_TTL_SECONDS",
         "WORKER_POLL_SECONDS",
@@ -60,6 +68,32 @@ def test_required_values_must_be_present(missing: str) -> None:
     del values[missing]
     with pytest.raises(ValidationError):
         make(**values)
+
+
+def test_to_asyncpg_url_converts_neon_url() -> None:
+    url = "postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit?sslmode=require&channel_binding=require"
+    assert to_asyncpg_url(url) == "postgresql+asyncpg://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit"
+
+
+def test_to_asyncpg_url_accepts_short_scheme() -> None:
+    assert to_asyncpg_url("postgres://u:p@h:5432/db").startswith("postgresql+asyncpg://u:p@h:5432/")
+
+
+def test_to_asyncpg_url_rejects_other_schemes() -> None:
+    with pytest.raises(ValueError):
+        to_asyncpg_url("mysql://u:p@h/db")
+
+
+@pytest.mark.parametrize(
+    ("url", "pooled"),
+    [
+        ("postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/db", True),
+        ("postgresql://u:p@ep-x.eu.aws.neon.tech/db", False),
+        ("postgresql://u:p@localhost/db", False),
+    ],
+)
+def test_is_pooled_url(url: str, pooled: bool) -> None:
+    assert is_pooled_url(url) is pooled
 
 
 def test_secret_is_hidden_in_repr() -> None:
