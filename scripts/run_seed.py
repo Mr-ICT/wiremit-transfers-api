@@ -1,4 +1,4 @@
-"""Run db/seed.sql against DATABASE_URL_UNPOOLED (or DATABASE_URL) and insert credential hashes.
+"""Run db/seed.sql against DATABASE_URL and insert credential hashes.
 
 Called by scripts/migrate.sh after Alembic migrations. The seed SQL uses fixed UUIDs
 and ON CONFLICT DO NOTHING, so re-running is harmless. Credentials are inserted here
@@ -24,9 +24,9 @@ CUSTOMER_IDS = [
 
 
 def _dsn() -> str:
-    url = os.environ.get("DATABASE_URL_UNPOOLED") or os.environ.get("DATABASE_URL", "")
+    url = os.environ.get("DATABASE_URL", "")
     if not url:
-        print("DATABASE_URL_UNPOOLED or DATABASE_URL not set", file=sys.stderr)
+        print("DATABASE_URL not set", file=sys.stderr)
         sys.exit(1)
     url = re.sub(r"^postgresql\+asyncpg://", "postgresql://", url)
     return url

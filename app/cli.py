@@ -287,8 +287,7 @@ async def main() -> None:
         return
 
     settings = get_settings()
-    url = settings.database_url_unpooled.get_secret_value() if settings.database_url_unpooled else settings.database_url.get_secret_value()
-    init_engine(url, pooler=False)
+    init_engine(settings.database_url.get_secret_value())
     try:
         if cmd == "seed-ledger":
             await seed_ledger()
