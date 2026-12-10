@@ -57,3 +57,20 @@ def test_never_logs_arguments(caplog: pytest.LogCaptureFixture) -> None:
         asyncio.run(ok("person@example.com"))
     assert "person@example.com" not in str(fields_of(caplog))
     assert "person@example.com" not in caplog.text
+
+
+def test_logs_cancellation(caplog: pytest.LogCaptureFixture) -> None:
+    @use_case("demo.slow")
+    async def slow() -> None:
+        await asyncio.sleep(10)
+
+    async def cancel_it() -> None:
+        task = asyncio.create_task(slow())
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with caplog.at_level(logging.INFO, logger="app.use_case"):
+        asyncio.run(cancel_it())
+    assert fields_of(caplog)["outcome"] == "cancelled"

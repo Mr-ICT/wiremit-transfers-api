@@ -40,7 +40,9 @@ def transactional(_func=None, /, *, read_only=False):  # type: ignore[no-untyped
     """Run the method in one transaction: COMMIT on return, ROLLBACK on any exception.
 
     A decorated method called from another joins the outer transaction. With read_only=True
-    Postgres refuses any write in the transaction.
+    Postgres refuses any write in the transaction; read_only applies only to the outermost call.
+    One transaction has one session: never run repository calls concurrently inside it
+    (no asyncio.gather over repositories).
     """
 
     def decorate(func):  # type: ignore[no-untyped-def]

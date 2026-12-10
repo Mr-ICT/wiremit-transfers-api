@@ -13,7 +13,10 @@ logger = logging.getLogger("app.use_case")
 def use_case[**P, R](
     name: str,
 ) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
-    """Log the use case name, outcome, error code and duration. Never logs arguments (no PII)."""
+    """Log the use case name, outcome, error code and duration. Never logs arguments (no PII).
+
+    The request id is added to every line by the JSON log formatter.
+    """
 
     def decorate(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         @wraps(func)
@@ -27,6 +30,9 @@ def use_case[**P, R](
                 raise
             except Exception as exc:
                 fields |= {"outcome": "crash", "errorType": type(exc).__name__}
+                raise
+            except BaseException:  # task cancelled or interpreter exiting
+                fields["outcome"] = "cancelled"
                 raise
             else:
                 fields["outcome"] = "ok"
