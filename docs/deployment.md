@@ -55,29 +55,32 @@ docker compose up --build
 
 ## Render deployment (recommended)
 
-The repo includes a `render.yaml` blueprint that creates both services automatically.
+The repo includes a `render.yaml` blueprint that creates a single web service running both the API
+and the settlement worker in one container (the free plan does not support separate worker services).
+
+**Live:** https://wiremit-api.onrender.com
 
 ### One-click setup
 
 1. Push the repo to GitHub.
 2. Go to [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**.
 3. Connect the GitHub repo (`wiremit-transfers-api`).
-4. Render reads `render.yaml` and shows the two services: **wiremit-api** and **wiremit-worker**.
+4. Render reads `render.yaml` and shows one service: **wiremit-api**.
 5. Set the environment variables Render marks as "needs value":
    - `DATABASE_URL` — your Neon (or any PostgreSQL) connection string
-   - `JWT_SECRET` — auto-generated for the api; copy the same value to the worker
-6. Click **Apply**. Render builds the Docker image, runs migrations via the pre-deploy command,
-   and starts both services.
+   - `JWT_SECRET` — Render auto-generates one, or set your own (at least 32 bytes)
+6. Click **Apply**. Render builds the Docker image and starts the service.
 
-### What runs where
+### What runs
 
-| Service | Type | Command | Port |
+| Service | Type | Startup | Port |
 | --- | --- | --- | --- |
-| wiremit-api | Web | `uvicorn app.main:create_app --factory ...` | 8000 |
-| wiremit-worker | Background Worker | `python -m app.worker` | — |
+| wiremit-api | Web (Docker) | `scripts/start.sh` → migrations → worker (background) → uvicorn | 8000 |
 
-Migrations run automatically before each deploy via the api service's **pre-deploy command**
-(`sh scripts/migrate.sh`): Alembic migrations → seed data → ledger check → rebuild summaries.
+The startup script (`scripts/start.sh`) runs in order:
+1. `scripts/migrate.sh` — Alembic migrations, seed data, ledger check, rebuild summaries
+2. `python -m app.worker &` — settlement worker in the background
+3. `exec uvicorn ...` — API server in the foreground
 
 ### CI/CD
 
@@ -96,6 +99,6 @@ render deploys create <service-id>
 
 - The `production` Neon branch is never touched by local work or tests.
 - Connection strings and secrets are set in Render, never committed.
-- The same Docker image runs the API, worker and CLI — the entrypoint command selects the mode.
+- The same Docker image runs the API, worker and CLI — the startup command selects the mode.
 - Health check: Render pings `/health` to verify the API is up.
 - Free plan services spin down after 15 minutes of inactivity; first request after idle takes ~30s.
