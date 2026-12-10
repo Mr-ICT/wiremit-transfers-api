@@ -1,0 +1,13 @@
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+
+class CredentialRepository(Protocol):
+    async def insert(self, customer_id: UUID, password_hash: str) -> None: ...
+    async def find_hash(self, customer_id: UUID) -> str | None: ...
+
+
+class RevokedTokenRepository(Protocol):
+    async def revoke(self, jti: UUID, customer_id: UUID, expires_at: datetime) -> None: ...
+    async def is_revoked(self, jti: UUID) -> bool: ...
