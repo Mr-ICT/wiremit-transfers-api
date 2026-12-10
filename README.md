@@ -11,7 +11,7 @@ outbox-driven settlement worker, and a uniform response envelope.
 ## Quickstart
 
 ```bash
-# 1. Copy .env.example to .env and fill in your database credentials + JWT_SECRET
+# 1. Copy .env.example to .env and set DATABASE_URL + JWT_SECRET
 cp .env.example .env
 
 # 2. Start everything (migrations, API, worker)

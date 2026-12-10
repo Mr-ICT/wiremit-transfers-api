@@ -62,6 +62,7 @@ The API is hosted on Railway with the Neon `production` branch as the database.
    - **worker**: custom start command `python -m app.worker`
 2. Add a one-off deploy command for migrations: `sh scripts/migrate.sh`
 3. Set environment variables in Railway (never in the repo):
+   - `APP_ENV=production`
    - `DATABASE_URL` — PostgreSQL connection string
    - `JWT_SECRET` — a fresh 32+ byte secret
    - `SETTLEMENT_DELAY_SECONDS=60`
