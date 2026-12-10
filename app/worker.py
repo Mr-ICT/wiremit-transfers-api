@@ -287,7 +287,7 @@ async def poll_once(settings) -> int:
 async def run_forever() -> None:
     configure_logging()
     settings = get_settings()
-    init_engine(settings.database_url.get_secret_value(), pooler=settings.database_pooler)
+    init_engine(settings.database_url.get_secret_value())
     logger.info("worker started, polling every %ss, settlement delay %ss", POLL_INTERVAL, settings.settlement_delay_seconds)
 
     try:

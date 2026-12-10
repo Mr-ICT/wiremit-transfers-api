@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     settings = get_settings()  # raises here, before serving, if the environment is invalid
-    init_engine(settings.database_url.get_secret_value(), pooler=settings.database_pooler)
+    init_engine(settings.database_url.get_secret_value())
     try:
         # Checked once so a bad URL shows in the logs at start-up; not fatal, since a serverless
         # database may still be waking. /health reports the state from then on.

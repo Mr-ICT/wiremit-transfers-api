@@ -1,8 +1,7 @@
-"""Alembic environment: async engine on the direct (unpooled) database URL.
+"""Alembic environment: async engine on DATABASE_URL.
 
-Migrations never go through a transaction-mode pooler, so DATABASE_URL_UNPOOLED is used; it
-defaults to DATABASE_URL. Online runs wait up to MIGRATE_CONNECT_TIMEOUT_SECONDS for the
-database to accept connections (a container still starting, a serverless database waking up).
+Online runs wait up to MIGRATE_CONNECT_TIMEOUT_SECONDS for the database to accept connections
+(a container still starting, a serverless database waking up).
 """
 
 import asyncio
@@ -23,8 +22,8 @@ target_metadata = Base.metadata
 
 
 def _database() -> tuple[str, dict[str, object]]:
-    url = get_settings().database_url_unpooled.get_secret_value()
-    return asyncpg_connection(url)  # direct connection: no pooler settings
+    url = get_settings().database_url.get_secret_value()
+    return asyncpg_connection(url)
 
 
 def run_migrations_offline() -> None:

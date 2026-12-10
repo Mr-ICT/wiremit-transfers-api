@@ -36,7 +36,7 @@ def run[T](coro_factory) -> T:  # type: ignore[no-untyped-def]
     """Init the engine and run one coroutine in a fresh event loop (asyncpg is loop-bound)."""
 
     async def main() -> T:
-        engine.init_engine(TEST_URL)  # type: ignore[arg-type]  # direct URL: no pooler
+        engine.init_engine(TEST_URL)  # type: ignore[arg-type]
         try:
             return await coro_factory()
         finally:

@@ -25,10 +25,8 @@ succeeds.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | PostgreSQL connection string for the API and worker (pooled URL for Neon) |
-| `DATABASE_URL_UNPOOLED` | no | Direct connection for migrations, seed and CLI commands. Defaults to `DATABASE_URL` |
-| `DATABASE_POOLER` | no | Set to `true` when `DATABASE_URL` is a PgBouncer/Neon pooled URL |
-| `TEST_DATABASE_URL` | no | Direct connection for pytest |
+| `DATABASE_URL` | yes | PostgreSQL connection string — used by the API, worker, migrations, seed and CLI |
+| `TEST_DATABASE_URL` | no | Separate database for pytest |
 | `JWT_SECRET` | yes | At least 32 bytes; the app refuses to start otherwise |
 | `SETTLEMENT_DELAY_SECONDS` | no | How long a PENDING transfer waits before settlement (default 60) |
 | `DEMO_STARTING_BALANCE` | no | Starting wallet balance for new customers (default 2500.00) |
@@ -64,9 +62,7 @@ The API is hosted on Railway with the Neon `production` branch as the database.
    - **worker**: custom start command `python -m app.worker`
 2. Add a one-off deploy command for migrations: `sh scripts/migrate.sh`
 3. Set environment variables in Railway (never in the repo):
-   - `DATABASE_URL` — Neon pooled connection string
-   - `DATABASE_URL_UNPOOLED` — Neon direct connection string
-   - `DATABASE_POOLER=true`
+   - `DATABASE_URL` — PostgreSQL connection string
    - `JWT_SECRET` — a fresh 32+ byte secret
    - `SETTLEMENT_DELAY_SECONDS=60`
 4. Deploy. The health check at `/health` confirms the API is running.

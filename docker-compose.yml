@@ -7,7 +7,7 @@ services:
   migrate:
     build: .
     image: wiremit-transfers-api:local
-    command: ["sh", "scripts/migrate.sh"]  # alembic + seed; uses DATABASE_URL_UNPOOLED
+    command: ["sh", "scripts/migrate.sh"]  # alembic + seed; uses DATABASE_URL
     env_file: .env
     restart: "no"
     healthcheck:
