@@ -1,4 +1,4 @@
-"""@transactional against a real database: the test branch named by TEST_DATABASE_URL.
+"""@transactional against a real PostgreSQL database named by TEST_DATABASE_URL.
 
 Skipped when TEST_DATABASE_URL is not set. Refuses to run against the runtime DATABASE_URL.
 """
@@ -33,7 +33,7 @@ def run[T](coro_factory) -> T:  # type: ignore[no-untyped-def]
     """Init the engine and run one coroutine in a fresh event loop (asyncpg is loop-bound)."""
 
     async def main() -> T:
-        engine.init_engine(TEST_URL)  # type: ignore[arg-type]
+        engine.init_engine(TEST_URL)  # type: ignore[arg-type]  # direct URL: no pooler
         try:
             return await coro_factory()
         finally:
@@ -64,7 +64,7 @@ async def table_exists(name: str) -> bool:
     return found.scalar_one() is not None
 
 
-def test_round_trip_over_tls() -> None:
+def test_round_trip() -> None:
     assert run(select_one) == 1
 
 

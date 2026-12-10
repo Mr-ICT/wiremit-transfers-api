@@ -16,24 +16,15 @@ def test_init_creates_engine_and_factory_without_connecting() -> None:
         asyncio.run(engine.dispose_engine())
 
 
-def test_pooled_url_turns_off_statement_caches_and_keeps_tls() -> None:
-    options = engine.engine_options("postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/db")
-    assert options["connect_args"] == {
-        "ssl": "require",
-        "timeout": 10,
-        "statement_cache_size": 0,
-        "prepared_statement_cache_size": 0,
+def test_engine_options_small_pool_with_connect_timeout() -> None:
+    options = engine.engine_options({"ssl": "require"})
+    assert options == {
+        "pool_size": 5,
+        "max_overflow": 5,
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        "connect_args": {"ssl": "require", "timeout": 10},
     }
-    assert options["pool_size"] == 5
-    assert options["max_overflow"] == 5
-    assert options["pool_pre_ping"] is True
-    assert options["pool_recycle"] == 300
-
-
-def test_direct_url_keeps_caches_and_tls() -> None:
-    options = engine.engine_options("postgresql://u:p@ep-x.eu.aws.neon.tech/db")
-    assert options["connect_args"] == {"ssl": "require", "timeout": 10}
-    assert "pool_size" not in options
 
 
 def test_dispose_clears_engine_and_factory() -> None:

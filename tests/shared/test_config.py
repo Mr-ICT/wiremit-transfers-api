@@ -6,9 +6,8 @@ from pydantic import ValidationError
 from app.shared.config import (
     MIN_JWT_SECRET_BYTES,
     Settings,
+    asyncpg_connection,
     get_settings,
-    is_pooled_url,
-    to_asyncpg_url,
 )
 
 DB_URL = "postgresql+asyncpg://user:pass@localhost:5432/db"
@@ -20,6 +19,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         "DATABASE_URL",
         "DATABASE_URL_UNPOOLED",
+        "DATABASE_POOLER",
         "TEST_DATABASE_URL",
         "JWT_SECRET",
         "JWT_TTL_SECONDS",
@@ -70,30 +70,74 @@ def test_required_values_must_be_present(missing: str) -> None:
         make(**values)
 
 
-def test_to_asyncpg_url_converts_neon_url() -> None:
-    url = "postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit?sslmode=require&channel_binding=require"
-    assert to_asyncpg_url(url) == "postgresql+asyncpg://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit"
-
-
-def test_to_asyncpg_url_accepts_short_scheme() -> None:
-    assert to_asyncpg_url("postgres://u:p@h:5432/db").startswith("postgresql+asyncpg://u:p@h:5432/")
-
-
-def test_to_asyncpg_url_rejects_other_schemes() -> None:
-    with pytest.raises(ValueError):
-        to_asyncpg_url("mysql://u:p@h/db")
-
-
-@pytest.mark.parametrize(
-    ("url", "pooled"),
-    [
-        ("postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/db", True),
-        ("postgresql://u:p@ep-x.eu.aws.neon.tech/db", False),
-        ("postgresql://u:p@localhost/db", False),
-    ],
+NEON_POOLED = (
+    "postgresql://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit?sslmode=require&channel_binding=require"
 )
-def test_is_pooled_url(url: str, pooled: bool) -> None:
-    assert is_pooled_url(url) is pooled
+NEON_DIRECT = (
+    "postgresql://u:p@ep-x.eu.aws.neon.tech/wiremit?sslmode=require&channel_binding=require"
+)
+CACHES_OFF = {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
+
+
+def test_neon_pooled_url_gets_tls_and_caches_off() -> None:
+    url, args = asyncpg_connection(NEON_POOLED, pooler=True)
+    assert url == "postgresql+asyncpg://u:p@ep-x-pooler.eu.aws.neon.tech/wiremit"
+    assert args == {"ssl": "require"} | CACHES_OFF
+
+
+def test_neon_direct_url_gets_tls_and_keeps_caches() -> None:
+    url, args = asyncpg_connection(NEON_DIRECT)
+    assert url == "postgresql+asyncpg://u:p@ep-x.eu.aws.neon.tech/wiremit"
+    assert args == {"ssl": "require"}
+
+
+def test_plain_local_url_connects_without_tls() -> None:
+    url, args = asyncpg_connection("postgres://postgres:postgres@localhost:5432/wiremit")
+    assert url == "postgresql+asyncpg://postgres:postgres@localhost:5432/wiremit"
+    assert args == {"ssl": False}
+
+
+def test_sslmode_disable_turns_tls_off_and_drops_other_params() -> None:
+    url, args = asyncpg_connection("postgresql://u:p@db:5432/wiremit?sslmode=disable&options=x")
+    assert url == "postgresql+asyncpg://u:p@db:5432/wiremit"
+    assert args == {"ssl": False}
+
+
+@pytest.mark.parametrize("mode", ["verify-ca", "verify-full", "prefer", "allow"])
+def test_other_tls_modes_pass_through(mode: str) -> None:
+    assert asyncpg_connection(f"postgresql://u:p@h/db?sslmode={mode}")[1] == {"ssl": mode}
+
+
+def test_rejects_unknown_sslmode() -> None:
+    with pytest.raises(ValueError, match="sslmode"):
+        asyncpg_connection("postgresql://u:p@h/db?sslmode=bogus")
+
+
+def test_rejects_other_schemes() -> None:
+    with pytest.raises(ValueError, match="postgres"):
+        asyncpg_connection("mysql://u:p@h/db")
+
+
+def test_unpooled_url_defaults_to_database_url() -> None:
+    settings = make(database_url=DB_URL, jwt_secret=GOOD_SECRET)
+    assert settings.database_url_unpooled == DB_URL
+    assert settings.database_pooler is False
+
+
+def test_unpooled_url_and_pooler_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", NEON_POOLED)
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", NEON_DIRECT)
+    monkeypatch.setenv("DATABASE_POOLER", "true")
+    monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.database_url_unpooled == NEON_DIRECT
+    assert settings.database_pooler is True
+
+
+def test_unpooled_url_defaults_when_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
+    assert Settings(_env_file=None).database_url_unpooled == DB_URL  # type: ignore[call-arg]
 
 
 def test_secret_is_hidden_in_repr() -> None:

@@ -9,30 +9,30 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.shared.config import is_pooled_url, to_asyncpg_url
+from app.shared.config import asyncpg_connection
 
-CONNECT_TIMEOUT_SECONDS = 10  # serverless computes can take a few seconds to wake
+CONNECT_TIMEOUT_SECONDS = 10  # serverless databases can take a few seconds to wake
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
-def engine_options(database_url: str) -> dict[str, Any]:
-    """Connection options: TLS always; statement caching off behind a transaction-mode pooler."""
-    connect_args: dict[str, Any] = {"ssl": "require", "timeout": CONNECT_TIMEOUT_SECONDS}
-    options: dict[str, Any] = {"pool_pre_ping": True, "pool_recycle": 300}
-    if is_pooled_url(database_url):
-        connect_args |= {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
-        options |= {"pool_size": 5, "max_overflow": 5}
-    options["connect_args"] = connect_args
-    return options
+def engine_options(connect_args: dict[str, Any]) -> dict[str, Any]:
+    """A small pool with liveness checks; works for a direct server or a pooler in front."""
+    return {
+        "pool_size": 5,
+        "max_overflow": 5,
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        "connect_args": connect_args | {"timeout": CONNECT_TIMEOUT_SECONDS},
+    }
 
 
-def init_engine(database_url: str, **overrides: Any) -> AsyncEngine:
+def init_engine(database_url: str, *, pooler: bool = False, **overrides: Any) -> AsyncEngine:
     """Create the engine and session factory. Called by an entry point's start-up code."""
     global _engine, _session_factory
-    options = engine_options(database_url) | overrides
-    _engine = create_async_engine(to_asyncpg_url(database_url), **options)
+    url, connect_args = asyncpg_connection(database_url, pooler=pooler)
+    _engine = create_async_engine(url, **(engine_options(connect_args) | overrides))
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False)
     return _engine
 

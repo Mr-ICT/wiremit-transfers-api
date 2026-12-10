@@ -2,38 +2,45 @@
 
 from decimal import Decimal
 from functools import lru_cache
-from urllib.parse import urlsplit, urlunsplit
+from typing import Any
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_JWT_SECRET_BYTES = 32
 _POSTGRES_SCHEMES = {"postgres", "postgresql", "postgresql+asyncpg"}
+_TLS_MODES = {"allow", "prefer", "require", "verify-ca", "verify-full"}
 
 
-def to_asyncpg_url(url: str) -> str:
-    """Turn a Postgres URL as the provider gives it into an asyncpg URL.
+def asyncpg_connection(url: str, *, pooler: bool = False) -> tuple[str, dict[str, Any]]:
+    """Turn any PostgreSQL URL into an asyncpg URL plus driver connect arguments.
 
-    The query string (sslmode, channel_binding) is dropped: those are libpq-only options that
-    asyncpg rejects. TLS is configured on the engine instead.
+    - postgres:// and postgresql:// become postgresql+asyncpg://
+    - every query parameter is dropped (sslmode, channel_binding, options, ... are libpq-only
+      and asyncpg rejects them); sslmode is translated into asyncpg's ``ssl`` argument
+    - behind a transaction-mode pooler (pooler=True) prepared-statement caches are turned off
     """
     parts = urlsplit(url)
     if parts.scheme not in _POSTGRES_SCHEMES:
         raise ValueError("database URL must start with postgres:// or postgresql://")
-    return urlunsplit(("postgresql+asyncpg", parts.netloc, parts.path, "", ""))
+    sslmode = parse_qs(parts.query).get("sslmode", ["disable"])[-1]
+    if sslmode not in _TLS_MODES | {"disable"}:
+        raise ValueError("unsupported sslmode in database URL")
 
-
-def is_pooled_url(url: str) -> bool:
-    """A pooled endpoint (PgBouncer in transaction mode) has '-pooler' in its host name."""
-    return "-pooler" in (urlsplit(url).hostname or "")
+    connect_args: dict[str, Any] = {"ssl": sslmode if sslmode in _TLS_MODES else False}
+    if pooler:
+        connect_args |= {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
+    return urlunsplit(("postgresql+asyncpg", parts.netloc, parts.path, "", "")), connect_args
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
 
-    database_url: str  # pooled endpoint: API and worker
-    database_url_unpooled: str | None = None  # direct endpoint: migrations, seeding, CLI
-    test_database_url: str | None = None  # direct endpoint of the test branch: pytest only
+    database_url: str  # API and worker at runtime
+    database_url_unpooled: str = ""  # migrations, seeding, CLI; defaults to database_url
+    database_pooler: bool = False  # true when database_url goes through a transaction pooler
+    test_database_url: str | None = None  # pytest only; never the runtime database
     jwt_secret: SecretStr
     jwt_ttl_seconds: int = Field(default=900, gt=0)
     worker_poll_seconds: float = Field(default=2, gt=0)
@@ -46,6 +53,14 @@ class Settings(BaseSettings):
         if len(value.get_secret_value().encode("utf-8")) < MIN_JWT_SECRET_BYTES:
             raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_BYTES} bytes")
         return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unpooled_defaults_to_database_url(cls, data: Any) -> Any:
+        has_url = isinstance(data, dict) and data.get("database_url")
+        if has_url and not data.get("database_url_unpooled"):
+            return data | {"database_url_unpooled": data["database_url"]}
+        return data
 
 
 @lru_cache
