@@ -9,7 +9,10 @@ from app.modules.customers.internal.masking import mask_email
 from app.modules.customers.presentation.dto.customer_dto import (
     CustomerResponse,
     RecipientResponse,
+    WalletEntryResponse,
+    WalletResponse,
 )
+from app.modules.wallets.dependencies import WalletServiceDep
 from app.shared.kernel.errors import ErrorCode, Forbidden
 from app.shared.web.auth import CurrentCustomer
 from app.shared.web.endpoint import endpoint
@@ -102,4 +105,92 @@ async def list_recipients(
     return page(
         result_page,
         message=f"{len(dtos)} recipient{'s' if len(dtos) != 1 else ''} returned.",
+    )
+
+
+@endpoint(
+    router.get,
+    "/customers/{customer_id}/wallet",
+    data=WalletResponse,
+    errors=[ErrorCode.FORBIDDEN],
+    summary="Get the customer's wallet",
+)
+async def get_wallet(
+    customer_id: UUID,
+    caller: CurrentCustomer,
+    wallets: WalletServiceDep,
+) -> JSONResponse:
+    if customer_id != caller.id:
+        raise Forbidden()
+    wallet = await wallets.get_wallet(customer_id)
+    if wallet is None:
+        raise Forbidden()
+    dto = WalletResponse(
+        customer_id=str(wallet.customer_id),
+        balance=f"{wallet.balance:.2f}",
+        currency=wallet.currency,
+        updated_at=wallet.updated_at,
+    )
+    return ok(dto.model_dump(mode="json"), message="Wallet returned.")
+
+
+@endpoint(
+    router.get,
+    "/customers/{customer_id}/wallet/entries",
+    data=WalletEntryResponse,
+    paginated=True,
+    errors=[ErrorCode.FORBIDDEN],
+    summary="List wallet entries (statement)",
+)
+async def list_wallet_entries(
+    customer_id: UUID,
+    caller: CurrentCustomer,
+    wallets: WalletServiceDep,
+    limit: int = Query(20, ge=1, le=100),
+    cursor: str | None = Query(None),
+) -> JSONResponse:
+    if customer_id != caller.id:
+        raise Forbidden()
+
+    after_id: int | None = None
+    if cursor is not None:
+        try:
+            after_id = int(cursor)
+        except ValueError:
+            from app.shared.web.pagination import InvalidCursor
+            raise InvalidCursor()
+
+    entries = await wallets.list_entries(
+        customer_id, limit=limit + 1, after_id=after_id,
+    )
+
+    has_more = len(entries) > limit
+    items = entries[:limit]
+
+    next_cursor: str | None = None
+    if has_more and items:
+        next_cursor = str(items[-1].id)
+
+    dtos = [
+        WalletEntryResponse(
+            id=entry.id,
+            entry_type=str(entry.entry_type),
+            amount=f"{entry.amount:.2f}",
+            balance_after=f"{entry.balance_after:.2f}",
+            currency="USD",
+            transfer_id=str(entry.transfer_id) if entry.transfer_id else None,
+            created_at=entry.created_at,
+        ).model_dump(mode="json")
+        for entry in items
+    ]
+
+    result_page = CursorPage(
+        items=dtos,
+        limit=limit,
+        next_cursor=next_cursor,
+        has_more=has_more,
+    )
+    return page(
+        result_page,
+        message=f"{len(dtos)} entr{'ies' if len(dtos) != 1 else 'y'} returned.",
     )
