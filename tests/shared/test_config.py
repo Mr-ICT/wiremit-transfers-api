@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from app.shared.config import (
     MIN_JWT_SECRET_BYTES,
+    AppEnv,
     Settings,
     asyncpg_connection,
     get_settings,
@@ -17,8 +18,8 @@ GOOD_SECRET = "s" * MIN_JWT_SECRET_BYTES
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
+        "APP_ENV",
         "DATABASE_URL",
-        "TEST_DATABASE_URL",
         "JWT_SECRET",
         "JWT_TTL_SECONDS",
         "WORKER_POLL_SECONDS",
@@ -35,10 +36,19 @@ def make(**env: str) -> Settings:
 
 def test_defaults_match_env_example() -> None:
     settings = make(database_url=DB_URL, jwt_secret=GOOD_SECRET)
+    assert settings.app_env == AppEnv.DEVELOPMENT
     assert settings.jwt_ttl_seconds == 900
     assert settings.worker_poll_seconds == 2
     assert settings.settlement_delay_seconds == 60
     assert settings.demo_starting_balance == Decimal("2500.00")
+
+
+def test_app_env_reads_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    monkeypatch.setenv("JWT_SECRET", GOOD_SECRET)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.app_env == AppEnv.PRODUCTION
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,17 +119,15 @@ def test_rejects_other_schemes() -> None:
 
 def test_secrets_and_database_passwords_are_hidden_in_repr() -> None:
     url = "postgresql://user:db-password-123@localhost:5432/db"
-    settings = make(database_url=url, test_database_url=url, jwt_secret=GOOD_SECRET)
+    settings = make(database_url=url, jwt_secret=GOOD_SECRET)
     assert GOOD_SECRET not in repr(settings)
     assert "db-password-123" not in repr(settings)
     assert "db-password-123" not in str(settings)
 
 
-@pytest.mark.parametrize("field", ["database_url", "test_database_url"])
-def test_invalid_urls_fail_when_settings_load(field: str) -> None:
-    values = {"database_url": DB_URL, "jwt_secret": GOOD_SECRET, field: "mysql://u:p@h/db"}
+def test_invalid_url_fails_when_settings_load() -> None:
     with pytest.raises(ValidationError, match="postgres"):
-        make(**values)
+        make(database_url="mysql://u:p@h/db", jwt_secret=GOOD_SECRET)
 
 
 @pytest.mark.parametrize("param", ["sslrootcert", "sslcert", "sslkey", "sslpassword", "sslcrl"])

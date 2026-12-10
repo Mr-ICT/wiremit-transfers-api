@@ -25,8 +25,8 @@ succeeds.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | PostgreSQL connection string — used by the API, worker, migrations, seed and CLI |
-| `TEST_DATABASE_URL` | no | Separate database for pytest |
+| `APP_ENV` | no | `development` (default), `test` or `production` |
+| `DATABASE_URL` | yes | PostgreSQL connection string — used by the API, worker, migrations, seed, CLI and tests |
 | `JWT_SECRET` | yes | At least 32 bytes; the app refuses to start otherwise |
 | `SETTLEMENT_DELAY_SECONDS` | no | How long a PENDING transfer waits before settlement (default 60) |
 | `DEMO_STARTING_BALANCE` | no | Starting wallet balance for new customers (default 2500.00) |

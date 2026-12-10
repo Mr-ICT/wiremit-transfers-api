@@ -243,6 +243,6 @@ allow_indirect_imports = true
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
-    "db: needs a real PostgreSQL at TEST_DATABASE_URL (skip locally with -m \"not db\")",
+    "db: needs a real PostgreSQL and APP_ENV=test (skip locally with -m \"not db\")",
 ]
 xfail_strict = true

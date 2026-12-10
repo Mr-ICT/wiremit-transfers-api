@@ -1,12 +1,19 @@
 """Application settings, read once from environment variables."""
 
 from decimal import Decimal
+from enum import Enum
 from functools import lru_cache
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AppEnv(str, Enum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
 
 MIN_JWT_SECRET_BYTES = 32
 _POSTGRES_SCHEMES = {"postgres", "postgresql", "postgresql+asyncpg"}
@@ -43,8 +50,8 @@ def asyncpg_connection(url: str) -> tuple[str, dict[str, Any]]:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
 
+    app_env: AppEnv = AppEnv.DEVELOPMENT
     database_url: SecretStr
-    test_database_url: SecretStr | None = None
     jwt_secret: SecretStr
     jwt_ttl_seconds: int = Field(default=900, gt=0)
     worker_poll_seconds: float = Field(default=2, gt=0)
@@ -58,11 +65,10 @@ class Settings(BaseSettings):
             raise ValueError(f"JWT_SECRET must be at least {MIN_JWT_SECRET_BYTES} bytes")
         return value
 
-    @field_validator("database_url", "test_database_url")
+    @field_validator("database_url")
     @classmethod
-    def _url_is_usable(cls, value: SecretStr | None) -> SecretStr | None:
-        if value is not None and value.get_secret_value():
-            asyncpg_connection(value.get_secret_value())
+    def _url_is_usable(cls, value: SecretStr) -> SecretStr:
+        asyncpg_connection(value.get_secret_value())
         return value
 
 

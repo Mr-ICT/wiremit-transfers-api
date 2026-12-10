@@ -8,7 +8,7 @@ from tests.support.db import TEST_URL, run_in_test_db
 
 pytestmark = [
     pytest.mark.db,
-    pytest.mark.skipif(TEST_URL is None, reason="TEST_DATABASE_URL not set"),
+    pytest.mark.skipif(TEST_URL is None, reason="APP_ENV is not 'test'"),
 ]
 
 

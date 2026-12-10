@@ -1,6 +1,6 @@
-"""@transactional against a real PostgreSQL database named by TEST_DATABASE_URL.
+"""@transactional against a real PostgreSQL database named by DATABASE_URL.
 
-Skipped when TEST_DATABASE_URL is not set. Refuses to run against the runtime DATABASE_URL.
+Skipped when APP_ENV is not 'test'.
 """
 
 import asyncio
@@ -9,26 +9,13 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.shared.config import Settings
 from app.shared.db import engine
 from app.shared.db.transaction import current_session, transactional
+from tests.support.db import TEST_URL
 
-
-def _test_database_url() -> str | None:
-    try:
-        settings = Settings()  # type: ignore[call-arg]
-    except Exception:  # no usable .env or environment: nothing to connect to
-        return None
-    url = settings.test_database_url.get_secret_value() if settings.test_database_url else None
-    if url and url == settings.database_url.get_secret_value():
-        pytest.fail("TEST_DATABASE_URL must not be the runtime DATABASE_URL")
-    return url
-
-
-TEST_URL = _test_database_url()
 pytestmark = [
     pytest.mark.db,
-    pytest.mark.skipif(TEST_URL is None, reason="TEST_DATABASE_URL not set"),
+    pytest.mark.skipif(TEST_URL is None, reason="APP_ENV is not 'test'"),
 ]
 
 

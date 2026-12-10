@@ -15,7 +15,7 @@ POSTGRES_USER=wiremit
 POSTGRES_PASSWORD=change-me
 POSTGRES_DB=wiremit
 DATABASE_URL=postgresql://wiremit:change-me@db:5432/wiremit
-TEST_DATABASE_URL=postgresql://wiremit:change-me@db:5432/wiremit_test
+APP_ENV=development
 ```
 
 ### Option B: Neon
@@ -43,8 +43,8 @@ git-ignored: never commit it or share its values.
 
 | Variable | Required | Example / default | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | `postgresql://user:pass@host:5432/wiremit?sslmode=require` | Used by the API, worker, migrations, seed and CLI |
-| `TEST_DATABASE_URL` | for tests | a separate database | The test suite creates and truncates tables here. It must not be the same as `DATABASE_URL` |
+| `APP_ENV` | no | `development` | `development`, `test` or `production`. Database tests only run when set to `test` |
+| `DATABASE_URL` | yes | `postgresql://user:pass@host:5432/wiremit?sslmode=require` | Used by the API, worker, migrations, seed, CLI and tests |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | only for option A | `wiremit`, `change-me`, `wiremit` | Configure the optional local `db` container |
 | `JWT_SECRET` | yes | `python -c "import secrets; print(secrets.token_urlsafe(48))"` | Signs access tokens. The app refuses to start if it is shorter than 32 bytes |
 | `JWT_TTL_SECONDS` | no | `900` | Access token lifetime (15 minutes) |
@@ -66,7 +66,7 @@ database is unreachable.
 
 | Task | Command |
 | --- | --- |
-| Run the tests | `docker compose run --rm api pytest` (uses `TEST_DATABASE_URL`) |
+| Run the tests | `docker compose run --rm -e APP_ENV=test api pytest` |
 | Run the Task 1 queries | `psql "$DATABASE_URL" -f db/queries.sql` |
 | Start again with an empty database | option A: `docker compose --profile local-db down -v`; Neon: reset the branch from its parent; then run again |
 
