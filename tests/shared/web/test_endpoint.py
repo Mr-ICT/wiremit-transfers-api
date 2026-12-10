@@ -1,4 +1,3 @@
-from enum import StrEnum
 from typing import Any
 
 import pytest
@@ -7,15 +6,11 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from app.shared.kernel.errors import ErrorCode
 from app.shared.web.endpoint import ERROR_CODES_EXTENSION, endpoint
 from app.shared.web.envelope import ApiListResponse, ApiResponse, CamelModel
 from app.shared.web.pagination import CursorPage
 from app.shared.web.responses import created, ok, page
-
-
-class Code(StrEnum):  # stands in for the error code enum
-    TRANSFER_NOT_FOUND = "TRANSFER_NOT_FOUND"
-    TRANSFER_NOT_CANCELLABLE = "TRANSFER_NOT_CANCELLABLE"
 
 
 class Thing(CamelModel):
@@ -29,7 +24,7 @@ def _router() -> APIRouter:
         router.patch,
         "/things/{thing_id}/cancel",
         data=Thing,
-        errors=[Code.TRANSFER_NOT_FOUND, Code.TRANSFER_NOT_CANCELLABLE],
+        errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.TRANSFER_NOT_CANCELLABLE],
         summary="Cancel a thing",
         tags=["things"],
     )
@@ -40,7 +35,7 @@ def _router() -> APIRouter:
         router.post,
         "/things",
         data=Thing,
-        errors=["TRANSFER_NOT_FOUND"],
+        errors=[ErrorCode.TRANSFER_NOT_FOUND],
         summary="Create a thing",
         status_code=201,
         replayable=True,
@@ -100,8 +95,11 @@ def test_records_declared_and_common_error_codes_on_the_route() -> None:
 def test_openapi_documents_success_and_error_envelopes() -> None:
     schema: dict[str, Any] = _app().openapi()
     operation = schema["paths"]["/things/{thing_id}/cancel"]["patch"]
-    assert set(operation["responses"]) == {"200", "400", "401", "500", "4XX", "default"}
-    assert "TRANSFER_NOT_CANCELLABLE" in operation["responses"]["4XX"]["description"]
+    responses = operation["responses"]
+    assert set(responses) == {"200", "400", "401", "404", "409", "500", "default"}
+    assert responses["404"]["description"] == "Error envelope: `TRANSFER_NOT_FOUND`."
+    assert responses["409"]["description"] == "Error envelope: `TRANSFER_NOT_CANCELLABLE`."
+    assert responses["400"]["description"] == "Error envelope: `VALIDATION_FAILED`."
     error_ref = operation["responses"]["400"]["content"]["application/json"]["schema"]["$ref"]
     assert error_ref.endswith("/ApiErrorResponse")
     assert operation[ERROR_CODES_EXTENSION][0] == "TRANSFER_NOT_FOUND"
@@ -124,7 +122,50 @@ def test_replayable_create_documents_201_and_200() -> None:
     assert "REPLAYED" in operation["responses"]["200"]["description"]
 
 
-def test_no_4xx_entry_when_only_common_errors() -> None:
+def test_declared_codes_share_a_status_with_common_ones() -> None:
+    router = APIRouter()
+
+    @endpoint(router.get, "/x", data=Thing, errors=[ErrorCode.INVALID_CURSOR], summary="x")
+    async def handler() -> JSONResponse:
+        return ok(None, message="Done.")
+
+    app = FastAPI()
+    app.include_router(router)
+    description = app.openapi()["paths"]["/x"]["get"]["responses"]["400"]["description"]
+    assert description == "Error envelope: `INVALID_CURSOR`, `VALIDATION_FAILED`."
+
+
+def test_public_route_does_not_document_unauthenticated() -> None:
+    router = APIRouter()
+
+    @endpoint(
+        router.post,
+        "/login",
+        data=Thing,
+        errors=[ErrorCode.INVALID_CREDENTIALS],
+        summary="Log in",
+        public=True,
+    )
+    async def login() -> JSONResponse:
+        return ok(None, message="Done.")
+
+    app = FastAPI()
+    app.include_router(router)
+    operation = app.openapi()["paths"]["/login"]["post"]
+    assert operation[ERROR_CODES_EXTENSION] == [
+        "INVALID_CREDENTIALS",
+        "VALIDATION_FAILED",
+        "INTERNAL_ERROR",
+    ]
+    assert operation["responses"]["401"]["description"] == "Error envelope: `INVALID_CREDENTIALS`."
+
+
+def test_unknown_error_code_is_refused() -> None:
+    with pytest.raises(ValueError, match="NOT_A_CODE"):
+        endpoint(APIRouter().get, "/x", data=Thing, errors=["NOT_A_CODE"], summary="x")  # type: ignore[list-item]
+
+
+def test_only_common_errors() -> None:
     operation = _app().openapi()["paths"]["/things"]["get"]
     assert set(operation["responses"]) == {"200", "400", "401", "500", "default"}
     assert operation[ERROR_CODES_EXTENSION] == [

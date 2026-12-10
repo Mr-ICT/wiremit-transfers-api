@@ -9,6 +9,8 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from app.shared.kernel.errors import AppError, ErrorCode
+from app.shared.web.exception_handlers import install_error_handling
 from app.shared.web.pagination import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -89,10 +91,11 @@ def test_characters_outside_url_safe_base64_are_rejected(junk: str) -> None:
         decode_cursor(token[:10] + junk + token[10:])
 
 
-def test_invalid_cursor_is_a_value_error_with_a_safe_message() -> None:
+def test_invalid_cursor_is_an_app_error_with_a_safe_message() -> None:
     error = InvalidCursor()
-    assert isinstance(error, ValueError)
-    assert str(error) == "The cursor is not valid. Start again from the first page."
+    assert isinstance(error, AppError)
+    assert error.code is ErrorCode.INVALID_CURSOR
+    assert error.message == "The cursor is not valid. Start again from the first page."
 
 
 @dataclass
@@ -142,6 +145,7 @@ def client() -> TestClient:
         cursor = params.cursor
         return {"limit": params.limit, "cursorId": str(cursor.id) if cursor else None}
 
+    install_error_handling(app)
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -157,8 +161,15 @@ def test_limit_bounds_are_accepted(client: TestClient, limit: int) -> None:
 
 @pytest.mark.parametrize("limit", ["0", "-1", "101", "abc"])
 def test_limit_out_of_range_fails_request_validation(client: TestClient, limit: str) -> None:
-    # FastAPI reports request validation as 422; the error handlers turn it into 400.
-    assert client.get("/things", params={"limit": limit}).status_code == 422
+    response = client.get("/things", params={"limit": limit})
+    assert response.status_code == 400
+    assert response.json()["code"] == "VALIDATION_FAILED"
+
+
+def test_bad_cursor_is_answered_as_invalid_cursor(client: TestClient) -> None:
+    response = client.get("/things", params={"cursor": "garbage"})
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_CURSOR"
 
 
 def test_page_query_decodes_the_cursor_once(client: TestClient) -> None:

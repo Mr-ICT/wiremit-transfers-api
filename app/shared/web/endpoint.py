@@ -2,52 +2,56 @@
 
     @endpoint(router.patch, "/transfers/{transfer_id}/cancel",
               data=TransferResponse,
-              errors=["TRANSFER_NOT_FOUND", "TRANSFER_NOT_CANCELLABLE"],
+              errors=[ErrorCode.TRANSFER_NOT_FOUND, ErrorCode.TRANSFER_NOT_CANCELLABLE],
               summary="Cancel a PENDING transfer")
     async def cancel_transfer(...): return ok(...)
 
 It sets the envelope response model and status code, and documents the route's error codes plus
-the ones any route can return (400, 401, 500). errors is required, so a route cannot skip it.
+the ones any route can return (400 VALIDATION_FAILED, 401 UNAUTHENTICATED, 500 INTERNAL_ERROR).
+errors is required, so a route cannot skip it. A public route (register, login) passes
+public=True and is not documented with UNAUTHENTICATED.
 
-Every operation also gets a "default" error response. It says that any other status (413, 503, ...)
-uses the same error envelope, and it stops FastAPI from documenting its own 422 body, which clients
-never see: validation errors are answered with 400 VALIDATION_FAILED.
-
-Route-specific codes are listed together under "4XX" for now; once the code to status catalog
-exists they can be grouped under their own status.
+Codes are grouped under their real HTTP status from the error catalog, so /docs shows, e.g.,
+409 with TRANSFER_NOT_CANCELLABLE. Every operation also gets a "default" error response: any
+other status (413, 503, ...) uses the same error envelope, and FastAPI's own 422 body, which
+clients never see, is not documented.
 """
 
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from app.shared.kernel.errors import ErrorCode
 from app.shared.web.envelope import ApiErrorResponse, ApiListResponse, ApiResponse
+from app.shared.web.error_catalog import status_for
 
-# Codes any route can return, documented on every route.
-VALIDATION_FAILED = "VALIDATION_FAILED"
-UNAUTHENTICATED = "UNAUTHENTICATED"
-INTERNAL_ERROR = "INTERNAL_ERROR"
-COMMON_ERRORS: dict[int, str] = {
-    400: VALIDATION_FAILED,
-    401: UNAUTHENTICATED,
-    500: INTERNAL_ERROR,
-}
+# Codes any route can return, documented on every route (UNAUTHENTICATED only if not public).
+COMMON_ERRORS: tuple[ErrorCode, ...] = (
+    ErrorCode.VALIDATION_FAILED,
+    ErrorCode.UNAUTHENTICATED,
+    ErrorCode.INTERNAL_ERROR,
+)
 ERROR_CODES_EXTENSION = "x-error-codes"
 
 RouteMethod = Callable[..., Callable[[Callable[..., Any]], Callable[..., Any]]]
 
 
-def _error_responses(declared: list[str]) -> dict[int | str, dict[str, Any]]:
+def _route_codes(errors: Sequence[ErrorCode], *, public: bool) -> list[ErrorCode]:
+    declared = [ErrorCode(code) for code in errors]  # an unknown code fails at import time
+    common = [code for code in COMMON_ERRORS if not (public and code is ErrorCode.UNAUTHENTICATED)]
+    return list(dict.fromkeys([*declared, *common]))
+
+
+def _error_responses(codes: Sequence[ErrorCode]) -> dict[int | str, dict[str, Any]]:
+    by_status: dict[int, list[ErrorCode]] = {}
+    for code in codes:
+        by_status.setdefault(status_for(code), []).append(code)
     responses: dict[int | str, dict[str, Any]] = {
-        status: {"model": ApiErrorResponse, "description": f"Error envelope: `{code}`."}
-        for status, code in COMMON_ERRORS.items()
-    }
-    route_specific = [code for code in declared if code not in COMMON_ERRORS.values()]
-    if route_specific:
-        listed = ", ".join(f"`{code}`" for code in route_specific)
-        responses["4XX"] = {
+        status: {
             "model": ApiErrorResponse,
-            "description": f"Error envelope with one of: {listed}.",
+            "description": "Error envelope: " + ", ".join(f"`{code}`" for code in grouped) + ".",
         }
+        for status, grouped in sorted(by_status.items())
+    }
     responses["default"] = {
         "model": ApiErrorResponse,
         "description": "Any other error, in the same error envelope.",
@@ -60,8 +64,9 @@ def endpoint(
     path: str,
     *,
     data: Any,
-    errors: Sequence[str],
+    errors: Sequence[ErrorCode],
     summary: str,
+    public: bool = False,
     status_code: int = 200,
     paginated: bool = False,
     replayable: bool = False,
@@ -72,13 +77,13 @@ def endpoint(
     method: router.get, router.post, ... (bound method of an APIRouter or FastAPI app).
     data: the payload type (a list item type when paginated); None for a 204 with no body.
     errors: the codes this route raises; the common 400/401/500 codes are added automatically.
+    public: the route needs no token, so UNAUTHENTICATED is not documented for it.
     replayable: the route may answer 200 REPLAYED instead of 201 (idempotent create).
     route_kwargs: passed through to FastAPI (tags, dependencies, description, ...).
     """
     if replayable and (status_code != 201 or paginated):
         raise ValueError("replayable is only for a create route (status_code=201, not paginated)")
-    declared = list(dict.fromkeys(str(code) for code in errors))
-    all_codes = list(dict.fromkeys([*declared, *COMMON_ERRORS.values()]))
+    codes = _route_codes(errors, public=public)
 
     if status_code == 204:
         if data is not None:
@@ -89,7 +94,7 @@ def endpoint(
     else:
         response_model = ApiListResponse[data] if paginated else ApiResponse[data]
 
-    responses = _error_responses(declared)
+    responses = _error_responses(codes)
     if replayable:
         responses[200] = {
             "model": response_model,
@@ -97,7 +102,10 @@ def endpoint(
         }
 
     responses.update(route_kwargs.pop("responses", {}))
-    openapi_extra = {**route_kwargs.pop("openapi_extra", {}), ERROR_CODES_EXTENSION: all_codes}
+    openapi_extra = {
+        **route_kwargs.pop("openapi_extra", {}),
+        ERROR_CODES_EXTENSION: [str(code) for code in codes],
+    }
 
     def register(func: Callable[..., Any]) -> Callable[..., Any]:
         method(
