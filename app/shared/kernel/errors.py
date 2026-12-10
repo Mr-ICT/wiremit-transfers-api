@@ -109,5 +109,9 @@ class Unauthenticated(AppError):
     code = ErrorCode.UNAUTHENTICATED
 
 
+class Forbidden(AppError):
+    code = ErrorCode.FORBIDDEN
+
+
 class ServiceUnavailable(AppError):
     code = ErrorCode.SERVICE_UNAVAILABLE

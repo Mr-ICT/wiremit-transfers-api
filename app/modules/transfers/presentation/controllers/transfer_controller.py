@@ -17,7 +17,8 @@ from app.modules.transfers.presentation.dto.transfer_dto import (
     TransferResponse,
 )
 from app.modules.transfers.service.transfer_service import CreateTransferCommand
-from app.shared.kernel.errors import ErrorCode
+from app.shared.kernel.errors import ErrorCode, Forbidden
+from app.shared.web.auth import CurrentCustomer
 from app.shared.web.endpoint import endpoint
 from app.shared.web.pagination import PageQuery
 from app.shared.web.responses import created, ok, page, replayed
@@ -44,11 +45,14 @@ PageParams = Annotated[PageQuery, Depends()]
 )
 async def create_transfer(
     body: CreateTransferRequest,
+    caller: CurrentCustomer,
     service: TransferServiceDep,
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ) -> JSONResponse:
     if idempotency_key is None:
         raise IdempotencyKeyRequired()
+    if body.customer_id != caller.id:
+        raise Forbidden()
 
     result = await service.create_transfer(
         CreateTransferCommand(
@@ -84,10 +88,11 @@ async def create_transfer(
 )
 async def get_transfer(
     transfer_id: UUID,
+    caller: CurrentCustomer,
     service: TransferServiceDep,
 ) -> JSONResponse:
     transfer, sender_name, recipient_name, direction = await service.get_transfer(
-        transfer_id
+        transfer_id, caller.id
     )
     dto = transfer_to_response(
         transfer,
@@ -107,6 +112,7 @@ async def get_transfer(
 )
 async def get_transfer_events(
     transfer_id: UUID,
+    caller: CurrentCustomer,
     service: TransferServiceDep,
 ) -> JSONResponse:
     events = await service.get_events(transfer_id)
@@ -123,10 +129,11 @@ async def get_transfer_events(
 )
 async def cancel_transfer(
     transfer_id: UUID,
+    caller: CurrentCustomer,
     service: TransferServiceDep,
 ) -> JSONResponse:
     cancelled, sender_name, recipient_name = await service.cancel_transfer(
-        transfer_id
+        transfer_id, caller.id
     )
     dto = transfer_to_response(
         cancelled,
@@ -147,11 +154,14 @@ async def cancel_transfer(
 )
 async def list_customer_transfers(
     customer_id: UUID,
+    caller: CurrentCustomer,
     service: TransferServiceDep,
     paging: PageParams = None,  # type: ignore[assignment]
     status: TransferStatus | None = None,
     direction: str = "sent",
 ) -> JSONResponse:
+    if customer_id != caller.id:
+        raise Forbidden()
     if paging is None:
         paging = PageQuery()
 

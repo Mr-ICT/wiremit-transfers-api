@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse
 
 from app.modules.auth.dependencies import AuthServiceDep
@@ -10,6 +10,7 @@ from app.modules.auth.presentation.dto.auth_dto import (
 )
 from app.modules.auth.service.auth_service import LoginCommand, RegisterCommand
 from app.shared.kernel.errors import ErrorCode
+from app.shared.web.auth import CurrentCustomer
 from app.shared.web.endpoint import endpoint
 from app.shared.web.responses import created, ok
 
@@ -72,3 +73,19 @@ async def login(
         expires_in=result.expires_in,
     )
     return ok(dto.model_dump(mode="json"), message="Logged in.")
+
+
+@endpoint(
+    router.post,
+    "/auth/logout",
+    data=None,
+    status_code=204,
+    errors=[],
+    summary="Log out (revoke token)",
+)
+async def logout(
+    caller: CurrentCustomer,
+    service: AuthServiceDep,
+) -> JSONResponse:
+    await service.logout(caller.jti, caller.id, caller.expires_at)
+    return Response(status_code=204)
