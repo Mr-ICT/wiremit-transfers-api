@@ -35,6 +35,7 @@ class TransferRepository(Protocol):
         self,
         customer_id: UUID,
         *,
+        direction: str = "sent",
         status: TransferStatus | None = None,
         limit: int,
         cursor: Cursor | None = None,

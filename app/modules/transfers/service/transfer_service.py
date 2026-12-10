@@ -205,10 +205,11 @@ class TransferService:
         self,
         customer_id: UUID,
         *,
+        direction: str = "sent",
         status: TransferStatus | None = None,
         limit: int,
         cursor: Cursor | None = None,
     ) -> CursorPage[Transfer]:
         return await self._transfers.list_for_customer(
-            customer_id, status=status, limit=limit, cursor=cursor
+            customer_id, direction=direction, status=status, limit=limit, cursor=cursor
         )

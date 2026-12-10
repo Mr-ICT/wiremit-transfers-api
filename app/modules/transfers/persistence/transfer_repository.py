@@ -124,13 +124,21 @@ class SqlTransferRepository:
         self,
         customer_id: UUID,
         *,
+        direction: str = "sent",
         status: TransferStatus | None = None,
         limit: int,
         cursor: Cursor | None = None,
     ) -> CursorPage[Transfer]:
         session = current_session()
         params: dict = {"cid": customer_id, "lim": limit + 1}
-        where = ["customer_id = :cid"]
+        if direction == "received":
+            where = [
+                "recipient_id IN ("
+                "SELECT id FROM recipients WHERE recipient_customer_id = :cid"
+                ")"
+            ]
+        else:
+            where = ["customer_id = :cid"]
         if status is not None:
             where.append("status = :status")
             params["status"] = status.value

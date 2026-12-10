@@ -150,12 +150,17 @@ async def list_customer_transfers(
     service: TransferServiceDep,
     paging: PageParams = None,  # type: ignore[assignment]
     status: TransferStatus | None = None,
+    direction: str = "sent",
 ) -> JSONResponse:
     if paging is None:
         paging = PageQuery()
 
     result = await service.list_transfers(
-        customer_id, status=status, limit=paging.limit, cursor=paging.cursor
+        customer_id,
+        direction=direction,
+        status=status,
+        limit=paging.limit,
+        cursor=paging.cursor,
     )
     mapped = result.map(
         lambda t: transfer_to_response(
