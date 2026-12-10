@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 from pydantic.alias_generators import to_camel
 
 
@@ -19,7 +19,11 @@ def to_utc_z(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-UtcDateTime = Annotated[datetime, PlainSerializer(to_utc_z, return_type=str)]
+UtcDateTime = Annotated[
+    datetime,
+    PlainSerializer(to_utc_z, return_type=str),
+    WithJsonSchema({"type": "string", "format": "date-time"}, mode="serialization"),
+]
 """A datetime that always serializes as UTC with Z. Use it for every time field in a response."""
 
 
@@ -31,6 +35,9 @@ class CamelModel(BaseModel):
         validate_by_name=True,
         validate_by_alias=True,
         serialize_by_alias=True,
+        # Fields with defaults are always sent, so the response schema marks them required:
+        # generated clients then type error, data and errors as present, never optional.
+        json_schema_serialization_defaults_required=True,
     )
 
 

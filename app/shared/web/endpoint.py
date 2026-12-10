@@ -75,6 +75,8 @@ def endpoint(
     replayable: the route may answer 200 REPLAYED instead of 201 (idempotent create).
     route_kwargs: passed through to FastAPI (tags, dependencies, description, ...).
     """
+    if replayable and (status_code != 201 or paginated):
+        raise ValueError("replayable is only for a create route (status_code=201, not paginated)")
     declared = list(dict.fromkeys(str(code) for code in errors))
     all_codes = list(dict.fromkeys([*declared, *COMMON_ERRORS.values()]))
 

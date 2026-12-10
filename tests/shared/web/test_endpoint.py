@@ -168,3 +168,40 @@ def test_fastapi_422_is_never_documented() -> None:
             default = operation["responses"]["default"]["content"]["application/json"]["schema"]
             assert default["$ref"].endswith("/ApiErrorResponse")
     assert "HTTPValidationError" not in schema["components"]["schemas"]
+
+
+def _schemas() -> dict[str, Any]:
+    return _app().openapi()["components"]["schemas"]
+
+
+def test_openapi_marks_every_envelope_key_required() -> None:
+    schemas = _schemas()
+    single = next(v for k, v in schemas.items() if k.startswith("ApiResponse"))
+    listing = next(v for k, v in schemas.items() if k.startswith("ApiListResponse"))
+    expected = {"error", "status", "code", "message", "data", "errors", "meta"}
+    assert set(single["required"]) == expected
+    assert set(listing["required"]) == expected | {"pagination"}
+    assert set(schemas["ApiErrorResponse"]["required"]) == expected
+    assert "context" in schemas["FieldError"]["required"]
+
+
+def test_openapi_documents_timestamps_as_date_time() -> None:
+    timestamp = _schemas()["Meta"]["properties"]["timestamp"]
+    assert timestamp["type"] == "string"
+    assert timestamp["format"] == "date-time"
+
+
+@pytest.mark.parametrize(("status_code", "paginated"), [(200, False), (201, True)])
+def test_replayable_only_on_a_create_route(status_code: int, paginated: bool) -> None:
+    router = APIRouter()
+    with pytest.raises(ValueError, match="replayable"):
+        endpoint(
+            router.post,
+            "/x",
+            data=Thing,
+            errors=[],
+            summary="x",
+            status_code=status_code,
+            paginated=paginated,
+            replayable=True,
+        )
