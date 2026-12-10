@@ -1,0 +1,105 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
+
+from app.modules.customers.dependencies import CustomerServiceDep
+from app.modules.customers.internal.masking import mask_email
+from app.modules.customers.presentation.dto.customer_dto import (
+    CustomerResponse,
+    RecipientResponse,
+)
+from app.shared.kernel.errors import ErrorCode, Forbidden
+from app.shared.web.auth import CurrentCustomer
+from app.shared.web.endpoint import endpoint
+from app.shared.web.pagination import CursorPage, PageQuery, encode_cursor
+from app.shared.web.responses import ok, page
+
+router = APIRouter(tags=["Customers"])
+
+PageParams = Annotated[PageQuery, Depends()]
+
+
+@endpoint(
+    router.get,
+    "/me",
+    data=CustomerResponse,
+    errors=[],
+    summary="Get the logged-in customer",
+)
+async def get_me(
+    caller: CurrentCustomer,
+    service: CustomerServiceDep,
+) -> JSONResponse:
+    customer, balance = await service.get_me(caller.id)
+    if customer is None:
+        raise Forbidden()
+    dto = CustomerResponse(
+        id=str(customer.id),
+        full_name=customer.full_name,
+        email=customer.email,
+        balance=f"{balance:.2f}",
+        currency="USD",
+        created_at=customer.created_at,
+    )
+    return ok(dto.model_dump(mode="json"), message="Customer returned.")
+
+
+@endpoint(
+    router.get,
+    "/customers/{customer_id}/recipients",
+    data=RecipientResponse,
+    paginated=True,
+    errors=[ErrorCode.FORBIDDEN],
+    summary="List recipients for a customer",
+)
+async def list_recipients(
+    customer_id: UUID,
+    caller: CurrentCustomer,
+    service: CustomerServiceDep,
+    paging: PageParams = None,  # type: ignore[assignment]
+    q: str | None = Query(None, min_length=1, max_length=200),
+) -> JSONResponse:
+    if customer_id != caller.id:
+        raise Forbidden()
+    if paging is None:
+        paging = PageQuery()
+
+    rows = await service.list_recipients(
+        customer_id,
+        q=q,
+        limit=paging.limit,
+        cursor_ts=paging.cursor.created_at if paging.cursor else None,
+        cursor_id=paging.cursor.id if paging.cursor else None,
+    )
+
+    has_more = len(rows) > paging.limit
+    items = rows[:paging.limit]
+
+    next_cursor: str | None = None
+    if has_more and items:
+        last = items[-1]
+        next_cursor = encode_cursor(last.created_at, last.id)
+
+    dtos = [
+        RecipientResponse(
+            id=str(item.id),
+            customer_id=str(item.recipient_customer_id),
+            full_name=item.full_name,
+            masked_email=mask_email(item.email),
+            created_at=item.created_at,
+        ).model_dump(mode="json")
+        for item in items
+    ]
+
+    result_page = CursorPage(
+        items=dtos,
+        limit=paging.limit,
+        next_cursor=next_cursor,
+        has_more=has_more,
+    )
+    return page(
+        result_page,
+        message=f"{len(dtos)} recipient{'s' if len(dtos) != 1 else ''} returned.",
+    )
