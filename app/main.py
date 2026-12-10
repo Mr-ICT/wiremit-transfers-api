@@ -14,7 +14,12 @@ from app.shared.config import get_settings
 from app.shared.db.engine import dispose_engine, init_engine
 from app.shared.logging import configure_logging
 from app.shared.web import health
-from app.shared.web.middleware import AccessLogMiddleware, RequestIdMiddleware
+from app.shared.web.exception_handlers import install_error_handling
+from app.shared.web.middleware import (
+    AccessLogMiddleware,
+    BodySizeLimitMiddleware,
+    RequestIdMiddleware,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +42,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="Wiremit Transfers API", version="0.1.0", lifespan=lifespan)
 
-    # Error handling (catalog-based exception handlers) is installed here once it exists:
-    # install_error_handling(app)
+    install_error_handling(app)
 
     # Starlette runs the last-added middleware first, so add them innermost first.
-    # Order, outermost first: request id -> body size limit (to come) -> access log.
+    # Order, outermost first: request id -> body size limit -> access log.
     app.add_middleware(AccessLogMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router)
