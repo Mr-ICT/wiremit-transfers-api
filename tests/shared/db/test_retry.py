@@ -81,12 +81,51 @@ def test_does_not_retry_other_errors() -> None:
     assert len(calls) == 1
 
 
-def test_backoff_doubles_with_jitter(no_sleep: list[float]) -> None:
+def test_backoff_doubles_with_jitter(
+    no_sleep: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jitter_calls: list[tuple[float, float]] = []
+
+    def fake_uniform(low: float, high: float) -> float:
+        jitter_calls.append((low, high))
+        return high / 2
+
+    monkeypatch.setattr(retry.random, "uniform", fake_uniform)
     _, operation = failing(2, db_error("40001"))
     asyncio.run(operation())  # type: ignore[operator]
-    first, second = no_sleep
-    assert 0.05 <= first <= 0.10
-    assert 0.10 <= second <= 0.20
+    assert jitter_calls == [(0, 0.05), (0, 0.10)]
+    assert no_sleep == pytest.approx([0.075, 0.15])
+
+
+def test_detects_the_real_asyncpg_serialization_error() -> None:
+    import asyncpg
+    from sqlalchemy.dialects.postgresql.asyncpg import AsyncAdapt_asyncpg_dbapi
+
+    driver_error = asyncpg.exceptions.SerializationError("could not serialize access")
+    # SQLAlchemy's adapter copies the driver's sqlstate onto the error it raises.
+    adapted = AsyncAdapt_asyncpg_dbapi.Error("x", driver_error)  # type: ignore[call-arg]
+    assert adapted.sqlstate == "40001"
+    assert is_retryable(OperationalError("UPDATE ...", {}, adapted))
+
+
+def test_logs_each_retry_and_the_give_up(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    _, operation = failing(99, db_error("40P01"))
+    with caplog.at_level(logging.INFO, logger="app.retry"), pytest.raises(ServiceUnavailable):
+        asyncio.run(operation())  # type: ignore[operator]
+    logged = [
+        (r.getMessage(), r.fields["attempt"], r.fields["sqlstate"])  # type: ignore[attr-defined]
+        for r in caplog.records
+    ]
+    assert logged == [("retry", 1, "40P01"), ("retry", 2, "40P01"), ("retry_gave_up", 3, "40P01")]
+
+
+def test_bare_decorator_use_fails_clearly() -> None:
+    with pytest.raises(TypeError, match="retry_on_conflict\\(\\)"):
+
+        @retry_on_conflict  # type: ignore[arg-type]
+        async def operation() -> None: ...
 
 
 def test_each_attempt_gets_a_fresh_transaction(factory: FakeSessionFactory) -> None:
